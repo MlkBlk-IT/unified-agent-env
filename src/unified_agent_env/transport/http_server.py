@@ -8,13 +8,16 @@ import queue
 import threading
 import urllib.parse
 import uuid
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 from unified_agent_env import __version__
 from unified_agent_env.clients.installer import detect_clients, generate_client_snippet, install_client_config
+from unified_agent_env.gateway.lifecycle import get_host_ram_stats
 from unified_agent_env.kernel.bus import FROZEN_TOOL_SPECS, UnifiedKernel
+from unified_agent_env.kernel.storage import utc_now
 from unified_agent_env.transport.protocol import MCPProtocolHandler
 
 DASHBOARD_PATH = Path(__file__).resolve().parents[1] / "dashboard" / "index.html"
@@ -105,6 +108,21 @@ def build_topology_graph(kernel: UnifiedKernel) -> dict[str, Any]:
         add_node(aid, ls["agent"], "agent", {"agent": ls["agent"]})
         edges.append({"source": aid, "target": pid, "label": f"lease:{ls['scope']}"})
 
+    # Probe optional Qdrant diagnostics & bounded point samples for the 3D Observatory
+    qdrant_info = _probe_qdrant(kernel.config.qdrant_url)
+    if qdrant_info.get("up"):
+        q_root = "qdrant:hub"
+        add_node(q_root, "Qdrant Vector Tier-2", "qdrant", {"url": qdrant_info["url"], "collections": len(qdrant_info["collections"])})
+        edges.append({"source": "kernel:uae", "target": q_root, "label": "tier-2"})
+        for col in qdrant_info.get("collections", [])[:6]:
+            cid = f"qcol:{col['name']}"
+            add_node(cid, f"{col['name']} ({col['points_count']})", "qdrant_col", col)
+            edges.append({"source": q_root, "target": cid, "label": f"{col['points_count']} pts"})
+            for pt in col.get("sample_points", [])[:12]:
+                ptid = f"qpt:{col['name']}:{pt['id']}"
+                add_node(ptid, pt["label"], "qdrant_pt", pt)
+                edges.append({"source": cid, "target": ptid, "label": "vector"})
+
     # Deduplicate edges
     seen_e: set[tuple[str, str, str]] = set()
     uniq_edges = []
@@ -114,9 +132,6 @@ def build_topology_graph(kernel: UnifiedKernel) -> dict[str, Any]:
             if k not in seen_e:
                 seen_e.add(k)
                 uniq_edges.append(e)
-
-    # Probe optional Qdrant diagnostics via vector_visualizer / semantic_memory plugin or direct stdlib HTTP
-    qdrant_info = _probe_qdrant(kernel.config.qdrant_url)
 
     return {
         "ok": True,
@@ -142,13 +157,42 @@ def _probe_qdrant(qdrant_url: str) -> dict[str, Any]:
         cols = []
         for item in data.get("result", {}).get("collections", []):
             cname = item.get("name", "")
-            detail: dict[str, Any] = {"name": cname, "points_count": 0, "status": "unknown"}
+            detail: dict[str, Any] = {"name": cname, "points_count": 0, "status": "unknown", "sample_points": []}
             try:
                 with urllib.request.urlopen(f"{base}/collections/{urllib.parse.quote(cname)}", timeout=1.2) as r2:
                     info = json.loads(r2.read().decode("utf-8")).get("result", {})
                     detail["points_count"] = int(info.get("points_count") or 0)
                     detail["indexed_vectors_count"] = int(info.get("indexed_vectors_count") or 0)
                     detail["status"] = str(info.get("status", "green"))
+                if detail["points_count"] > 0:
+                    sreq = urllib.request.Request(
+                        f"{base}/collections/{urllib.parse.quote(cname)}/points/scroll",
+                        data=json.dumps({"limit": 12, "with_payload": True, "with_vector": False}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(sreq, timeout=1.2) as r3:
+                        pts = json.loads(r3.read().decode("utf-8")).get("result", {}).get("points", [])
+                    samples = []
+                    for pt in pts:
+                        pl = pt.get("payload") or {}
+                        lbl = str(
+                            pl.get("name")
+                            or pl.get("title")
+                            or pl.get("skill_name")
+                            or pl.get("project")
+                            or pl.get("content")
+                            or pt.get("id")
+                        ).strip()
+                        samples.append(
+                            {
+                                "id": str(pt.get("id")),
+                                "collection": cname,
+                                "label": lbl[:34] + ("…" if len(lbl) > 34 else ""),
+                                "payload": {k: str(v)[:180] for k, v in list(pl.items())[:8]},
+                            }
+                        )
+                    detail["sample_points"] = samples
             except Exception:
                 pass
             cols.append(detail)
@@ -166,7 +210,34 @@ class UnifiedHTTPServer(ThreadingHTTPServer):
         self.api_token = api_token
         self.mcp_handler = MCPProtocolHandler(kernel)
         self.sessions: set[str] = set()
+        self.ram_history: deque[dict[str, Any]] = deque(maxlen=60)
+        self._sampler_stop = threading.Event()
+        self._record_ram_sample()
+        self._sampler_thread = threading.Thread(target=self._sample_loop, daemon=True, name="uae-ram-sampler")
+        self._sampler_thread.start()
         super().__init__(server_address, UnifiedRequestHandler)
+
+    def _record_ram_sample(self) -> None:
+        r = get_host_ram_stats()
+        self.ram_history.append(
+            {
+                "ts": utc_now()[11:19],
+                "host_pct": r["host_ram_pct"],
+                "rss_mb": r["process_rss_mb"],
+                "used_gb": r["host_ram_used_gb"],
+            }
+        )
+
+    def _sample_loop(self) -> None:
+        while not self._sampler_stop.wait(3.0):
+            try:
+                self._record_ram_sample()
+            except Exception:
+                pass
+
+    def server_close(self) -> None:
+        self._sampler_stop.set()
+        super().server_close()
 
 
 class UnifiedRequestHandler(BaseHTTPRequestHandler):
@@ -266,6 +337,42 @@ class UnifiedRequestHandler(BaseHTTPRequestHandler):
             st["kills"] = k.store.list_kills(15)
             st["recent_audit"] = k.store.list_audit(20)
             self._send_json(st)
+            return
+        if path == "/api/metrics":
+            st = k.mcp_status()
+            recent = list(reversed(k.store.list_audit(40)))
+            frozen_tok = max(1, round(st["frozen_surface_bytes"] / 4))
+            # Honest catalog vs realistic 50-tool static MCP baseline comparison
+            catalog_tok = max(frozen_tok, round(st["indexed_catalog_bytes"] / 4))
+            typical_static_tok = max(catalog_tok, 18500)
+            self._send_json(
+                {
+                    "ok": True,
+                    "ram_series": list(self.server.ram_history),
+                    "ram_caps": {"soft": k.config.soft_ram_pct, "hard": k.config.hard_ram_pct, "per_child_mb": k.config.per_child_mb},
+                    "latency_series": [
+                        {
+                            "ts": e["ts"][11:19],
+                            "tool": f"{e['server']}/{e['tool']}",
+                            "client": e["client"],
+                            "ms": e["latency_ms"],
+                            "status": e["status"],
+                            "cached": bool(e["cached"]),
+                        }
+                        for e in recent
+                    ],
+                    "audit": st["audit"],
+                    "cache": st["cache"],
+                    "memory_breakdown": k.store.memory_breakdown(),
+                    "token_economy": {
+                        "frozen_tokens": frozen_tok,
+                        "catalog_tokens": catalog_tok,
+                        "typical_50_tool_tokens": typical_static_tok,
+                        "savings_vs_typical_pct": round((1 - (frozen_tok / typical_static_tok)) * 100, 1),
+                        "bytes_saved_pagination": st["cache"]["bytes_saved_pagination"],
+                    },
+                }
+            )
             return
         if path == "/api/doctor":
             self._send_json(k.doctor())
@@ -490,6 +597,10 @@ class UnifiedRequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/cache/flush":
             self._send_json(k.flush_cache(server=str(body.get("server", ""))))
+            return
+        if path == "/api/metrics/reset":
+            cleared = k.store.clear_audit()
+            self._send_json({"ok": True, "cleared": cleared})
             return
         if path == "/api/warm/sync":
             self._send_json(k.store.sync_warm_state())

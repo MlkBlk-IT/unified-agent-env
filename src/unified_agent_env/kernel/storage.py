@@ -564,15 +564,33 @@ class BrainStore:
                      SUM(CASE WHEN status='blocked' THEN 1 ELSE 0 END) AS blocked_calls,
                      SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS error_calls,
                      SUM(cached) AS cache_hits,
-                     AVG(latency_ms) AS avg_latency_ms
+                     AVG(latency_ms) AS avg_latency_ms,
+                     SUM(CASE WHEN tool='mcp_discover' THEN 1 ELSE 0 END) AS discover_calls,
+                     SUM(CASE WHEN server='_memory' THEN 1 ELSE 0 END) AS memory_calls,
+                     SUM(CASE WHEN server NOT IN ('_memory','_kernel') AND channel='read' THEN 1 ELSE 0 END) AS read_calls,
+                     SUM(CASE WHEN server NOT IN ('_memory','_kernel') AND channel='exec' THEN 1 ELSE 0 END) AS exec_calls
                    FROM audit_log"""
             ).fetchone()
+            lat_rows = [
+                float(r["latency_ms"])
+                for r in conn.execute("SELECT latency_ms FROM audit_log ORDER BY id DESC LIMIT 200").fetchall()
+            ]
             clients = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT client, COUNT(*) AS calls, MAX(ts) AS last_seen FROM audit_log GROUP BY client ORDER BY last_seen DESC LIMIT 20"
+                    """SELECT client,
+                              COUNT(*) AS calls,
+                              SUM(CASE WHEN status='ok' THEN 1 ELSE 0 END) AS ok_calls,
+                              SUM(cached) AS cache_hits,
+                              SUM(CASE WHEN status='blocked' THEN 1 ELSE 0 END) AS blocked_calls,
+                              ROUND(AVG(latency_ms), 1) AS avg_ms,
+                              MAX(ts) AS last_seen
+                       FROM audit_log GROUP BY client ORDER BY calls DESC, last_seen DESC LIMIT 20"""
                 ).fetchall()
             ]
+        lat_sorted = sorted(lat_rows)
+        p50 = round(lat_sorted[len(lat_sorted) // 2], 1) if lat_sorted else 0.0
+        p95 = round(lat_sorted[min(len(lat_sorted) - 1, int(len(lat_sorted) * 0.95))], 1) if lat_sorted else 0.0
         total = int(row["total"] or 0)
         hits = int(row["cache_hits"] or 0)
         return {
@@ -583,7 +601,45 @@ class BrainStore:
             "cache_hits": hits,
             "cache_hit_rate_pct": round((hits / total) * 100, 1) if total else 0.0,
             "avg_latency_ms": round(float(row["avg_latency_ms"] or 0.0), 1),
+            "p50_ms": p50,
+            "p95_ms": p95,
+            "split": {
+                "discover": int(row["discover_calls"] or 0),
+                "read": int(row["read_calls"] or 0),
+                "exec": int(row["exec_calls"] or 0),
+                "memory": int(row["memory_calls"] or 0),
+            },
             "active_clients": clients,
+        }
+
+    def clear_audit(self) -> int:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM audit_log")
+            return cur.rowcount
+
+    def memory_breakdown(self) -> dict[str, Any]:
+        with self._lock, self._connect() as conn:
+            by_prov = {
+                r["provenance"]: r["c"]
+                for r in conn.execute("SELECT provenance, COUNT(*) AS c FROM memories WHERE status='active' GROUP BY provenance").fetchall()
+            }
+            by_type = {
+                r["type"]: r["c"]
+                for r in conn.execute("SELECT type, COUNT(*) AS c FROM memories WHERE status='active' GROUP BY type ORDER BY c DESC").fetchall()
+            }
+            by_status = {
+                r["status"]: r["c"]
+                for r in conn.execute("SELECT status, COUNT(*) AS c FROM memories GROUP BY status").fetchall()
+            }
+            by_proj = {
+                r["project"]: r["c"]
+                for r in conn.execute("SELECT project, COUNT(*) AS c FROM memories WHERE status='active' GROUP BY project ORDER BY c DESC LIMIT 10").fetchall()
+            }
+        return {
+            "by_provenance": by_prov,
+            "by_type": by_type,
+            "by_status": by_status,
+            "by_project": by_proj,
         }
 
     def log_kill(self, server: str, reason: str, rss_mb: float = 0.0, host_ram_pct: float = 0.0) -> None:

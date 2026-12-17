@@ -221,7 +221,7 @@ class TestFullUnifiedMCP(unittest.TestCase):
             self.assertTrue(h["ok"])
             self.assertNotIn("memories", h)
 
-            for protected in ("/api/overview", "/api/memories", "/api/tools", "/api/audit", "/api/graph", "/api/clients"):
+            for protected in ("/api/overview", "/api/metrics", "/api/memories", "/api/tools", "/api/audit", "/api/graph", "/api/clients"):
                 code, _ = _http_req(f"{base}{protected}")
                 self.assertEqual(code, 401, f"{protected} must reject unauthenticated GET")
 
@@ -236,6 +236,12 @@ class TestFullUnifiedMCP(unittest.TestCase):
             st, ov = _http_req(f"{base}/api/overview", headers=auth)
             self.assertEqual(st, 200)
             self.assertEqual(len(ov["frozen_tools"]), 8)
+
+            st, met = _http_req(f"{base}/api/metrics", headers=auth)
+            self.assertEqual(st, 200)
+            self.assertTrue(met["ok"])
+            self.assertGreaterEqual(len(met["ram_series"]), 1)
+            self.assertIn("token_economy", met)
 
             st, cl = _http_req(f"{base}/api/clients", headers=auth)
             self.assertEqual(st, 200)
