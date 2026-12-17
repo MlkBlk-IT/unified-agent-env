@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unified-agent-env"
+version = "0.1.0-alpha.1"
+description = "One local-first MCP microkernel + plugin system: frozen gateway, shared multi-agent memory, fail-closed security & RAM protection."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [{ name = "Malik Belkacemi (MlkBlk-IT)" }]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.0.0"]
+semantic = ["fastembed>=0.4.0", "qdrant-client>=1.11.0"]
+
+[project.scripts]
+uae = "unified_agent_env.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -108,10 +108,49 @@ Every architectural decision in this repo is backed by a triangulated, adversari
 
 ---
 
+## Quickstart — Runnable Microkernel Skeleton (Zero External Dependencies)
+
+The core microkernel skeleton (`Python 3.12+` stdlib + SQLite WAL/FTS5) is live and runnable today with zero third-party packages required:
+
+```powershell
+# Run the built-in health check & inspect loaded organic plugins
+$env:PYTHONPATH="src"
+py -3.12 -m unified_agent_env.cli doctor
+py -3.12 -m unified_agent_env.cli plugins
+
+# Run the full microkernel + security + memory + plugin isolation test suite
+py -3.12 -m unittest discover -s tests -v
+```
+
+---
+
 ## Repository Layout
 
 ```text
-├── README.md                                  # Project overview & architecture
+├── README.md                                  # Project overview, architecture & quickstart
+├── pyproject.toml                             # Python 3.12+ package (`uae` CLI, stdlib core + optional extras)
+├── config.example.json                        # Unified local-first config template
+├── src/unified_agent_env/
+│   ├── cli.py                                 # Unified CLI (`doctor`, `status`, `plugins`, `init`)
+│   ├── config.py                              # Portable UAE_HOME / XDG paths + .bak helper
+│   ├── kernel/
+│   │   ├── bus.py                             # 8 frozen tools (4 Gateway + 4 Memory) + plugin hook bus
+│   │   └── storage.py                         # Single SQLite WAL + FTS5 brain (bi-temporal facts, leases, handles, pins)
+│   ├── gateway/
+│   │   ├── discovery.py                       # Weighted tool discovery + explicit server fallback
+│   │   └── lifecycle.py                       # Lazy-start, idle-stop, RAM kill-switch & TIMEOUT_UNKNOWN_STATE
+│   ├── security/
+│   │   └── guard.py                           # Fail-closed unknown denial, SHA-256 drift quarantine, read/exec, loop-guard
+│   └── plugins/
+│       ├── sdk.py                             # Minimal Plugin & Hook contract (`before_call`, `after_call`, `on_drift`)
+│       └── loader.py                          # Dynamic hot-reload loader with crash isolation
+├── plugins/                                   # Organic plug-and-play plugins
+│   ├── security_guard/                        # Secret-pattern & drift hook (ex-IcyLoom / Osiris)
+│   ├── handles_store/                         # SHA-256 content-addressed handles (ex-KYRX)
+│   ├── semantic_memory/                       # Optional Tier-2 Qdrant + CPU ONNX booster
+│   └── vector_visualizer/                     # Bounded memory health diagnostics (ex-Mcp-QadGraph)
+├── tests/
+│   └── test_kernel_skeleton.py                # 9 E2E stdlib unit tests
 ├── docs/
 │   ├── MCP_ISSUES_AND_SOLUTIONS.md            # Audited issues across all 8 MCP repos + unified fixes
 │   └── THEORY_AND_ROADMAP.md                  # Malik's 5 Laws, YAGNI cut-list & step-by-step plan

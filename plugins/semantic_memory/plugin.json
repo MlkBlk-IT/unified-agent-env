@@ -1,0 +1,9 @@
+{
+  "name": "semantic_memory",
+  "version": "0.1.0",
+  "kind": "internal",
+  "mode": "read",
+  "optional": true,
+  "entry": "main.py",
+  "description": "Optional Tier-2 semantic recall (Qdrant + CPU ONNX with 60s idle RAM unload; degrades cleanly to SQLite FTS5)."
+}

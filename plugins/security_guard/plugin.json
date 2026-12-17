@@ -1,0 +1,9 @@
+{
+  "name": "security_guard",
+  "version": "0.1.0",
+  "kind": "hook",
+  "mode": "read",
+  "optional": false,
+  "entry": "main.py",
+  "description": "Fail-closed secret leak guard & tool-drift hook (distilled from IcyLoom & Osiris)."
+}

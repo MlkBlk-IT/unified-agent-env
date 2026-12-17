@@ -1,0 +1,9 @@
+{
+  "name": "vector_visualizer",
+  "version": "0.1.0",
+  "kind": "visualizer",
+  "mode": "read",
+  "optional": true,
+  "entry": "main.py",
+  "description": "Bounded memory diagnostics & duplicate/stale-fact inspector (distilled from Mcp-QadGraph)."
+}

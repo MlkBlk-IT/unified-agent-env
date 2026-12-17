@@ -1,0 +1,9 @@
+{
+  "name": "handles_store",
+  "version": "0.1.0",
+  "kind": "internal",
+  "mode": "exec",
+  "optional": false,
+  "entry": "main.py",
+  "description": "Content-addressed artifact handles (distilled from KYRX: exchange handles, not prose)."
+}

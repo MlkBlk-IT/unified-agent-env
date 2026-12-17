@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "host": "127.0.0.1",
+  "port": 8790,
+  "ram": {
+    "soft_host_pct": 35,
+    "hard_host_pct": 45,
+    "per_child_mb": 350,
+    "idle_shutdown_sec": 180
+  },
+  "gateway": {
+    "max_output_chars": 6000,
+    "pinned_servers": [],
+    "fail_closed_unknown_tools": true,
+    "quarantine_on_schema_drift": true
+  },
+  "memory": {
+    "fts5_enabled": true,
+    "semantic_enabled": false,
+    "onnx_idle_unload_sec": 60,
+    "default_lease_ttl_min": 15,
+    "warm_state_filename": "ACTIVE_STATE.md"
+  },
+  "plugins": {
+    "enabled": [
+      "security_guard",
+      "handles_store",
+      "semantic_memory",
+      "vector_visualizer"
+    ]
+  },
+  "servers": {}
+}
