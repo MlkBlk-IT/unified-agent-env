@@ -1,0 +1,15 @@
+id,slug,title,type,year,identifier,credibility,recency,bias_note,supports
+01,rag-mcp,"RAG-MCP: Mitigating Prompt Bloat in LLM Tool Selection via Retrieval-Augmented Generation (Gan & Sun)",academic,2025,arXiv:2505.03275,high,high,Author benchmark stress test,H1
+02,scalemcp,"ScaleMCP: Dynamic and Auto-Synchronizing Model Context Protocol Tools for LLM Agents",academic,2025,arXiv:2505.06416,high,high,MCP-focused academic eval,H1
+03,dynamic-react,"Dynamic ReAct: Scalable Tool Selection for Large-Scale MCP Environments (Gaurav et al.)",academic,2025,arXiv:2509.20386,high,high,Large-catalog assumption,H1
+04,tool-attention,"Tool Attention Is All You Need: Dynamic Tool Gating and Lazy Schema Loading (Sadani)",academic,2026,arXiv:2604.21816,medium-high,very-high,Preprint; single-author benchmark,H1
+05,anthropic-tool-search,"Anthropic Engineering: Tool Search, Code Execution with MCP, and Prompt Caching Prefix Stability",industry-primary,2025-2026,anthropic.com / claude.com,very-high,very-high,Vendor-specific to Claude API caching,H1;H4
+06,mem0,"Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (Chhikara et al.)",academic-industry,2025,arXiv:2504.19413,high,high,Commercial vendor paper,H2
+07,zep-graphiti,"Zep: A Temporal Knowledge Graph Architecture for Agent Memory (Rasmussen et al.)",academic-industry,2025,arXiv:2501.13956,high,high,Commercial vendor paper; heavy graph focus,H2
+08,agent-memory-surveys,"Memory in the Age of AI Agents & From Storage to Experience (Letta/MemGPT, HippoRAG taxonomies)",academic,2025-2026,arXiv surveys,high,very-high,Survey synthesis across frameworks,H2
+09,invariant-tpa,"Invariant Labs & CSA: MCP Tool Poisoning, Rug Pulls, Toxic Flow Analysis (mcp-scan)",security,2025-2026,invariantlabs.ai / cloudsecurityalliance.org,very-high,very-high,Security vendor; real PoC verified,H3
+10,camel-deepmind,"CaMeL: Defeating Prompt Injections by Design (Google, DeepMind, ETH Zurich)",academic-security,2025,arXiv:2503.18813,very-high,high,Requires capability interpreter overhead,H3
+11,securing-llm-agents,"Design Patterns for Securing LLM Agents against Prompt Injections (ETH, IBM, Microsoft, Google, Invariant)",academic-security,2025,arXiv:2506.08837,very-high,high,Architectural patterns; some reduce flexibility,H3
+12,coagent-mtpo,"CoAgent: Concurrency Control for Multi-Agent Systems (MTPO) & STORM State Management",academic,2026,arXiv 2026,medium-high,very-high,Recent 2026 preprints,H2;H4
+13,crt-deterministic,"CRT: Deterministic Conflict Resolution for Shared Memory in Multi-Agent LLM Systems",academic,2026,arXiv Nov 2026,medium-high,very-high,Recent 2026 preprint; zero-LLM focus,H2;H4
+14,mcp-gateway-criticism,"Production Limitations of MCP Gateways: Multi-Hop Latency, Schema Drift, Timeout & Non-Idempotency Failure Modes",industry-opposition,2025-2026,production post-mortems & analyses,high,very-high,Enterprise cloud gateway skew,H1;H4 (opposition)
