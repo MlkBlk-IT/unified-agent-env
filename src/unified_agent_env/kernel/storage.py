@@ -1,9 +1,10 @@
-"""Single local-first SQLite WAL brain: FTS5 memory, bi-temporal status, leases, handles & tool pins."""
+"""Single local-first SQLite WAL brain: FTS5 memory, bi-temporal status, leases, handles, pins, audit & SSE bus."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import queue
 import re
 import sqlite3
 import threading
@@ -31,13 +32,15 @@ def tokenize_fts(query: str) -> str:
 
 
 class BrainStore:
-    """Zero-dependency SQLite WAL + FTS5 core store shared by gateway, memory, and plugins."""
+    """Zero-dependency SQLite WAL + FTS5 core store shared by gateway, memory, dashboard, and plugins."""
 
     def __init__(self, db_path: Path, warm_state_path: Path | None = None):
         self.db_path = db_path
         self.warm_state_path = warm_state_path or (db_path.parent / "ACTIVE_STATE.md")
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._subscribers: set[queue.Queue[dict[str, Any]]] = set()
+        self._sub_lock = threading.Lock()
         self._init_schema()
 
     @contextmanager
@@ -69,6 +72,7 @@ class BrainStore:
                     provenance TEXT NOT NULL DEFAULT 'observed',
                     supersedes_id TEXT,
                     valid_until TEXT,
+                    qdrant_synced INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -84,7 +88,8 @@ class BrainStore:
                     next_actions TEXT NOT NULL DEFAULT '',
                     handles TEXT NOT NULL DEFAULT '[]',
                     status TEXT NOT NULL DEFAULT 'open',
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    resolved_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS leases (
                     lease_key TEXT PRIMARY KEY,
@@ -112,10 +117,67 @@ class BrainStore:
                     mode TEXT NOT NULL DEFAULT 'exec',
                     schema_hash TEXT NOT NULL,
                     quarantined INTEGER NOT NULL DEFAULT 0,
+                    approved_at TEXT,
                     updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts TEXT NOT NULL,
+                    client TEXT NOT NULL DEFAULT 'local',
+                    server TEXT NOT NULL,
+                    tool TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    latency_ms REAL NOT NULL DEFAULT 0,
+                    cached INTEGER NOT NULL DEFAULT 0,
+                    bytes_out INTEGER NOT NULL DEFAULT 0,
+                    reason TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE IF NOT EXISTS kill_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts TEXT NOT NULL,
+                    server TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    rss_mb REAL NOT NULL DEFAULT 0,
+                    host_ram_pct REAL NOT NULL DEFAULT 0
                 );
                 """
             )
+            # Safe additive migrations for databases created on v0.1
+            self._ensure_column(conn, "memories", "qdrant_synced", "INTEGER NOT NULL DEFAULT 0")
+            self._ensure_column(conn, "handoffs", "resolved_at", "TEXT")
+            self._ensure_column(conn, "tool_catalog", "approved_at", "TEXT")
+
+    @staticmethod
+    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
+        cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+    # --- Real-time Event Bus (thread-safe SSE broadcast) ---
+    def subscribe(self) -> queue.Queue[dict[str, Any]]:
+        q: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=128)
+        with self._sub_lock:
+            self._subscribers.add(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue[dict[str, Any]]) -> None:
+        with self._sub_lock:
+            self._subscribers.discard(q)
+
+    def emit(self, event: str, payload: dict[str, Any]) -> None:
+        msg = {"event": event, "ts": utc_now(), "data": payload}
+        with self._sub_lock:
+            subs = list(self._subscribers)
+        for q in subs:
+            try:
+                q.put_nowait(msg)
+            except queue.Full:
+                try:
+                    q.get_nowait()
+                    q.put_nowait(msg)
+                except queue.Empty:
+                    pass
 
     # --- Bi-temporal Memory (active / superseded / retracted + provenance) ---
     def remember(
@@ -132,6 +194,7 @@ class BrainStore:
         if not content.strip():
             return {"ok": False, "error": "empty content"}
         prov = provenance if provenance in PROVENANCE_RANK else "observed"
+        imp = max(1, min(5, int(importance)))
         now = utc_now()
         chash = sha256_text(content)
         with self._lock, self._connect() as conn:
@@ -139,7 +202,7 @@ class BrainStore:
                 "SELECT id FROM memories WHERE content_hash=? AND project=? AND status='active'",
                 (chash, project),
             ).fetchone()
-            if existing:
+            if existing and not supersedes_id:
                 return {"ok": True, "dedup": True, "id": existing["id"]}
             if supersedes_id:
                 conn.execute(
@@ -149,48 +212,97 @@ class BrainStore:
             mid = f"mem_{uuid.uuid4().hex[:12]}"
             conn.execute(
                 """INSERT INTO memories
-                   (id,content,content_hash,type,project,agent,tags,importance,status,provenance,supersedes_id,created_at,updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?)""",
-                (mid, content.strip(), chash, mem_type, project, agent, tags, importance, prov, supersedes_id, now, now),
+                   (id,content,content_hash,type,project,agent,tags,importance,status,provenance,supersedes_id,qdrant_synced,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,'active',?,?,0,?,?)""",
+                (mid, content.strip(), chash, mem_type, project, agent, tags, imp, prov, supersedes_id, now, now),
             )
             conn.execute(
                 "INSERT INTO memories_fts (id,content,project,tags,type) VALUES (?,?,?,?,?)",
                 (mid, content.strip(), project, tags, mem_type),
             )
+        self.emit("memory_added", {"id": mid, "project": project, "agent": agent, "type": mem_type, "supersedes_id": supersedes_id})
         return {"ok": True, "dedup": False, "id": mid, "supersedes_id": supersedes_id}
+
+    def retract_memory(self, memory_id: str, reason: str = "retracted") -> dict[str, Any]:
+        now = utc_now()
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE memories SET status='retracted', valid_until=?, updated_at=? WHERE id=? AND status!='retracted'",
+                (now, now, memory_id),
+            )
+            changed = cur.rowcount
+        if not changed:
+            return {"ok": False, "error": f"memory not found or already retracted: {memory_id}"}
+        self.emit("memory_retracted", {"id": memory_id, "reason": reason})
+        return {"ok": True, "id": memory_id, "status": "retracted"}
+
+    def list_memories(
+        self,
+        project: str = "",
+        mem_type: str = "",
+        status: str = "active",
+        agent: str = "",
+        limit: int = 80,
+    ) -> list[dict[str, Any]]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if status and status != "all":
+            clauses.append("status=?")
+            params.append(status)
+        if project:
+            clauses.append("project=?")
+            params.append(project)
+        if mem_type:
+            clauses.append("type=?")
+            params.append(mem_type)
+        if agent:
+            clauses.append("agent=?")
+            params.append(agent)
+        params.append(max(1, min(500, int(limit))))
+        sql = f"SELECT * FROM memories WHERE {' AND '.join(clauses)} ORDER BY importance DESC, updated_at DESC LIMIT ?"
+        with self._lock, self._connect() as conn:
+            return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
     def recall(
         self,
         query: str = "",
         project: str = "",
+        mem_type: str = "",
         limit: int = 8,
         include_superseded: bool = False,
+        include_warm: bool = False,
     ) -> dict[str, Any]:
         self._purge_expired_leases()
         with self._lock, self._connect() as conn:
             status_clause = "" if include_superseded else "AND m.status='active'"
             proj_clause = "AND m.project=?" if project else ""
+            type_clause = "AND m.type=?" if mem_type else ""
             params: list[Any] = []
             fts = tokenize_fts(query) if query.strip() else ""
             if fts:
                 sql = f"""
                     SELECT m.* FROM memories m
                     JOIN memories_fts f ON m.id = f.id
-                    WHERE memories_fts MATCH ? {status_clause} {proj_clause}
+                    WHERE memories_fts MATCH ? {status_clause} {proj_clause} {type_clause}
                     ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?
                 """
                 params.append(fts)
             else:
                 sql = f"""
                     SELECT m.* FROM memories m
-                    WHERE 1=1 {status_clause} {proj_clause}
+                    WHERE 1=1 {status_clause} {proj_clause} {type_clause}
                     ORDER BY m.importance DESC, m.updated_at DESC LIMIT ?
                 """
             if project:
                 params.append(project)
-            params.append(limit)
+            if mem_type:
+                params.append(mem_type)
+            params.append(max(1, min(100, int(limit))))
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
-            rows.sort(key=lambda r: (PROVENANCE_RANK.get(r["provenance"], 1), r["importance"], r["updated_at"]), reverse=True)
+            rows.sort(
+                key=lambda r: (PROVENANCE_RANK.get(r["provenance"], 1), r["importance"], r["updated_at"]),
+                reverse=True,
+            )
             leases = [
                 dict(r)
                 for r in conn.execute(
@@ -201,11 +313,19 @@ class BrainStore:
             handoffs = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT * FROM handoffs WHERE status='open' AND (?='' OR project=?) ORDER BY created_at DESC LIMIT 5",
+                    "SELECT * FROM handoffs WHERE status='open' AND (?='' OR project=?) ORDER BY created_at DESC LIMIT 8",
                     (project, project),
                 ).fetchall()
             ]
-        return {"ok": True, "memories": rows, "active_leases": leases, "open_handoffs": handoffs}
+        out: dict[str, Any] = {
+            "ok": True,
+            "memories": rows,
+            "active_leases": leases,
+            "open_handoffs": handoffs,
+        }
+        if include_warm:
+            out["warm_state"] = self.read_warm_state()
+        return out
 
     # --- Cross-Agent Handoffs & Advisory Scope Leases ---
     def add_handoff(
@@ -217,6 +337,8 @@ class BrainStore:
         next_actions: str = "",
         handles: list[str] | None = None,
     ) -> dict[str, Any]:
+        if not summary.strip():
+            return {"ok": False, "error": "empty handoff summary"}
         hid = f"ho_{uuid.uuid4().hex[:10]}"
         now = utc_now()
         with self._lock, self._connect() as conn:
@@ -225,7 +347,41 @@ class BrainStore:
                 (hid, project, from_agent, to_agent, summary.strip(), next_actions.strip(), json.dumps(handles or []), now),
             )
         self.sync_warm_state()
+        self.emit("handoff_created", {"id": hid, "project": project, "from_agent": from_agent, "to_agent": to_agent})
         return {"ok": True, "id": hid}
+
+    def resolve_handoff(self, handoff_id: str) -> dict[str, Any]:
+        now = utc_now()
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE handoffs SET status='done', resolved_at=? WHERE id=? AND status='open'",
+                (now, handoff_id),
+            )
+            changed = cur.rowcount
+        if not changed:
+            return {"ok": False, "error": f"open handoff not found: {handoff_id}"}
+        self.sync_warm_state()
+        self.emit("handoff_resolved", {"id": handoff_id})
+        return {"ok": True, "id": handoff_id, "status": "done"}
+
+    def list_handoffs(self, status: str = "", limit: int = 30) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM handoffs WHERE status=? ORDER BY created_at DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM handoffs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            item = dict(r)
+            try:
+                item["handles"] = json.loads(item.get("handles") or "[]")
+            except json.JSONDecodeError:
+                item["handles"] = []
+            out.append(item)
+        return out
 
     def manage_lease(
         self,
@@ -265,6 +421,7 @@ class BrainStore:
                 res = {"ok": True, "leases": rows}
         if needs_sync:
             self.sync_warm_state()
+            self.emit("lease_updated", {"action": action, "lease_key": key, "agent": agent})
         return res
 
     def _purge_expired_leases(self) -> None:
@@ -282,12 +439,21 @@ class BrainStore:
                    VALUES (?,?,?,?,?,?)""",
                 (hid, kind, summary or content[:120], content, len(raw), utc_now()),
             )
+        self.emit("handle_created", {"handle_id": hid, "kind": kind, "byte_size": len(raw)})
         return {"ok": True, "handle_id": hid, "byte_size": len(raw)}
 
     def get_handle(self, handle_id: str) -> dict[str, Any]:
         with self._lock, self._connect() as conn:
             row = conn.execute("SELECT * FROM handles WHERE handle_id=?", (handle_id,)).fetchone()
         return {"ok": True, **dict(row)} if row else {"ok": False, "error": "handle not found"}
+
+    def list_handles(self, limit: int = 40) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT handle_id, kind, summary, byte_size, created_at FROM handles ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     # --- Tool Catalog & SHA-256 Pinning ---
     def upsert_tool(
@@ -304,11 +470,13 @@ class BrainStore:
         digest = hashlib.sha256(f"{key}|{description}|{schema_json}".encode("utf-8")).hexdigest()
         now = utc_now()
         drifted = False
+        old_hash = ""
         with self._lock, self._connect() as conn:
             prev = conn.execute("SELECT schema_hash, quarantined FROM tool_catalog WHERE tool_key=?", (key,)).fetchone()
             quarantined = 0
             if prev and prev["schema_hash"] != digest:
                 drifted = True
+                old_hash = prev["schema_hash"]
                 quarantined = 1 if quarantine_on_drift else 0
             elif prev:
                 quarantined = int(prev["quarantined"])
@@ -320,7 +488,28 @@ class BrainStore:
                    quarantined=excluded.quarantined, updated_at=excluded.updated_at""",
                 (key, server, name, description, schema_json, mode, digest, quarantined, now),
             )
-        return {"tool_key": key, "drifted": drifted, "quarantined": bool(quarantined), "hash": digest}
+        if drifted:
+            self.emit("schema_drift", {"tool_key": key, "old_hash": old_hash[:12], "new_hash": digest[:12], "quarantined": bool(quarantined)})
+        return {"tool_key": key, "drifted": drifted, "old_hash": old_hash, "quarantined": bool(quarantined), "hash": digest}
+
+    def approve_tool(self, server: str, name: str) -> dict[str, Any]:
+        key = f"{server}/{name}"
+        now = utc_now()
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE tool_catalog SET quarantined=0, approved_at=?, updated_at=? WHERE tool_key=?",
+                (now, now, key),
+            )
+            changed = cur.rowcount
+        if not changed:
+            return {"ok": False, "error": f"tool not found: {key}"}
+        self.emit("tool_approved", {"tool_key": key})
+        return {"ok": True, "tool_key": key, "quarantined": False}
+
+    def delete_server_tools(self, server: str) -> int:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM tool_catalog WHERE server=?", (server,))
+            return cur.rowcount
 
     def list_tools(self, server: str = "") -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:
@@ -335,12 +524,125 @@ class BrainStore:
             row = conn.execute("SELECT * FROM tool_catalog WHERE tool_key=?", (f"{server}/{name}",)).fetchone()
         return dict(row) if row else None
 
-    def sync_warm_state(self) -> None:
+    # --- Audit Log & Kill History ---
+    def log_audit(
+        self,
+        *,
+        client: str,
+        server: str,
+        tool: str,
+        channel: str,
+        status: str,
+        latency_ms: float = 0.0,
+        cached: bool = False,
+        bytes_out: int = 0,
+        reason: str = "",
+    ) -> None:
+        now = utc_now()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """INSERT INTO audit_log (ts,client,server,tool,channel,status,latency_ms,cached,bytes_out,reason)
+                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (now, client, server, tool, channel, status, round(latency_ms, 2), int(cached), int(bytes_out), reason[:240]),
+            )
+        self.emit(
+            "audit",
+            {"ts": now, "client": client, "server": server, "tool": tool, "channel": channel, "status": status, "cached": cached},
+        )
+
+    def list_audit(self, limit: int = 80) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def audit_summary(self) -> dict[str, Any]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                """SELECT
+                     COUNT(*) AS total,
+                     SUM(CASE WHEN status='ok' THEN 1 ELSE 0 END) AS ok_calls,
+                     SUM(CASE WHEN status='blocked' THEN 1 ELSE 0 END) AS blocked_calls,
+                     SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) AS error_calls,
+                     SUM(cached) AS cache_hits,
+                     AVG(latency_ms) AS avg_latency_ms
+                   FROM audit_log"""
+            ).fetchone()
+            clients = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT client, COUNT(*) AS calls, MAX(ts) AS last_seen FROM audit_log GROUP BY client ORDER BY last_seen DESC LIMIT 20"
+                ).fetchall()
+            ]
+        total = int(row["total"] or 0)
+        hits = int(row["cache_hits"] or 0)
+        return {
+            "total_calls": total,
+            "ok_calls": int(row["ok_calls"] or 0),
+            "blocked_calls": int(row["blocked_calls"] or 0),
+            "error_calls": int(row["error_calls"] or 0),
+            "cache_hits": hits,
+            "cache_hit_rate_pct": round((hits / total) * 100, 1) if total else 0.0,
+            "avg_latency_ms": round(float(row["avg_latency_ms"] or 0.0), 1),
+            "active_clients": clients,
+        }
+
+    def log_kill(self, server: str, reason: str, rss_mb: float = 0.0, host_ram_pct: float = 0.0) -> None:
+        now = utc_now()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT INTO kill_history (ts,server,reason,rss_mb,host_ram_pct) VALUES (?,?,?,?,?)",
+                (now, server, reason, round(rss_mb, 1), round(host_ram_pct, 1)),
+            )
+        self.emit("server_killed", {"server": server, "reason": reason, "rss_mb": rss_mb})
+
+    def list_kills(self, limit: int = 40) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT * FROM kill_history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def counts(self) -> dict[str, Any]:
+        self._purge_expired_leases()
+        with self._lock, self._connect() as conn:
+            mem_active = conn.execute("SELECT COUNT(*) FROM memories WHERE status='active'").fetchone()[0]
+            mem_superseded = conn.execute("SELECT COUNT(*) FROM memories WHERE status='superseded'").fetchone()[0]
+            mem_retracted = conn.execute("SELECT COUNT(*) FROM memories WHERE status='retracted'").fetchone()[0]
+            handoffs_open = conn.execute("SELECT COUNT(*) FROM handoffs WHERE status='open'").fetchone()[0]
+            leases_active = conn.execute("SELECT COUNT(*) FROM leases").fetchone()[0]
+            handles_total = conn.execute("SELECT COUNT(*) FROM handles").fetchone()[0]
+            tools_total = conn.execute("SELECT COUNT(*) FROM tool_catalog").fetchone()[0]
+            tools_quarantined = conn.execute("SELECT COUNT(*) FROM tool_catalog WHERE quarantined=1").fetchone()[0]
+            projects = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT DISTINCT project FROM memories WHERE status='active' ORDER BY project"
+                ).fetchall()
+            ]
+        return {
+            "memories_active": mem_active,
+            "memories_superseded": mem_superseded,
+            "memories_retracted": mem_retracted,
+            "handoffs_open": handoffs_open,
+            "leases_active": leases_active,
+            "handles_total": handles_total,
+            "tools_total": tools_total,
+            "tools_quarantined": tools_quarantined,
+            "projects": projects,
+        }
+
+    def read_warm_state(self) -> str:
+        if not self.warm_state_path.exists():
+            self.sync_warm_state()
+        return self.warm_state_path.read_text(encoding="utf-8") if self.warm_state_path.exists() else ""
+
+    def sync_warm_state(self) -> dict[str, Any]:
         self._purge_expired_leases()
         with self._lock, self._connect() as conn:
             leases = conn.execute("SELECT * FROM leases ORDER BY updated_at DESC").fetchall()
             handoffs = conn.execute("SELECT * FROM handoffs WHERE status='open' ORDER BY created_at DESC LIMIT 8").fetchall()
-        lines = [f"# ACTIVE_STATE — Unified AI Agent Environment", f"_Updated: {utc_now()}_", "", "## Active Scope Leases"]
+            memories = conn.execute(
+                "SELECT project, type, provenance, content FROM memories WHERE status='active' ORDER BY importance DESC, updated_at DESC LIMIT 8"
+            ).fetchall()
+        lines = ["# ACTIVE_STATE — Unified AI Agent Environment", f"_Updated: {utc_now()}_", "", "## Active Scope Leases"]
         if leases:
             for l in leases:
                 lines.append(f"- `{l['project']}:{l['scope']}` by **{l['agent']}** (expires `{l['expires_at']}`) — {l['note']}")
@@ -349,7 +651,17 @@ class BrainStore:
         lines.extend(["", "## Open Cross-Agent Handoffs"])
         if handoffs:
             for h in handoffs:
-                lines.append(f"- `{h['id']}` ({h['project']}, {h['from_agent']} -> {h['to_agent']}): {h['summary']}")
+                lines.append(f"- [{h['project']}] **{h['from_agent']} → {h['to_agent']}**: {h['summary']}")
+                if h["next_actions"]:
+                    lines.append(f"  - Next: {h['next_actions']}")
         else:
             lines.append("- None")
-        self.warm_state_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        lines.extend(["", "## Top Active Facts"])
+        if memories:
+            for m in memories:
+                lines.append(f"- ({m['project']}/{m['type']}, `{m['provenance']}`) {m['content'][:180]}")
+        else:
+            lines.append("- None")
+        content = "\n".join(lines) + "\n"
+        self.warm_state_path.write_text(content, encoding="utf-8")
+        return {"ok": True, "path": str(self.warm_state_path), "bytes": len(content.encode("utf-8"))}

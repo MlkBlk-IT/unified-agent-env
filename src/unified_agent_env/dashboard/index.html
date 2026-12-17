@@ -1,0 +1,2096 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var saved = localStorage.getItem("uae-color-scheme");
+      if (saved === "dark" || saved === "light") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (e) {}
+  </script>
+  <title>Unified AI Agent Environment — Command Center</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-ui: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, monospace;
+
+      --bg: light-dark(#f2f5fa, #070d18);
+      --rail: light-dark(#ffffff, #0b1322);
+      --surface: light-dark(#ffffff, #0f1a2d);
+      --surface-2: light-dark(#eaf0f8, #14223a);
+      --surface-hover: light-dark(#e1eaf5, #192b47);
+      --border: light-dark(rgba(15, 23, 42, 0.10), rgba(226, 238, 252, 0.10));
+      --border-strong: light-dark(rgba(15, 23, 42, 0.20), rgba(226, 238, 252, 0.20));
+
+      --ink: light-dark(#0e1726, #f1f6fc);
+      --ink-2: light-dark(#334155, #b8c8df);
+      --muted: light-dark(#64748b, #7b90ad);
+
+      --navy: #16233A;
+      --teal: light-dark(#0f8b81, #17A398);
+      --teal-hi: light-dark(#0d766d, #2dd4bf);
+      --teal-bg: light-dark(rgba(15, 139, 129, 0.10), rgba(23, 163, 152, 0.16));
+      --amber: light-dark(#b45309, #F6AD55);
+      --amber-bg: light-dark(rgba(180, 83, 9, 0.10), rgba(246, 173, 85, 0.16));
+      --red: light-dark(#c53030, #E53E3E);
+      --red-bg: light-dark(rgba(197, 48, 48, 0.10), rgba(229, 62, 62, 0.16));
+      --sky: light-dark(#0369a1, #38bdf8);
+      --sky-bg: light-dark(rgba(3, 105, 161, 0.10), rgba(56, 189, 248, 0.15));
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --shadow-sm: light-dark(0 2px 10px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(2, 6, 16, 0.42));
+      accent-color: var(--teal);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 244px minmax(0, 1fr);
+      min-height: 100dvh;
+    }
+
+    /* Navigation Rail */
+    .rail {
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      background: var(--rail);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 12px 14px;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--navy);
+      border: 1px solid rgba(23, 163, 152, 0.55);
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--teal);
+      display: inline-block;
+    }
+    .live-dot.warn { background: var(--amber); }
+    .live-dot.err { background: var(--red); }
+
+    .nav-group { display: flex; flex-direction: column; gap: 3px; }
+    .nav-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 6px 10px 3px;
+      font-weight: 600;
+    }
+    .nav-btn {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font: inherit;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .nav-btn:hover { background: var(--surface-2); color: var(--ink); }
+    .nav-btn[aria-current="page"] {
+      background: var(--teal-bg);
+      border-color: rgba(23, 163, 152, 0.38);
+      color: var(--teal-hi);
+      font-weight: 600;
+    }
+    .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .nav-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .nav-btn[aria-current="page"] .nav-count {
+      background: rgba(23, 163, 152, 0.22);
+      color: var(--teal-hi);
+    }
+
+    .ram-widget {
+      margin-top: auto;
+      padding: 11px 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .ram-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11.5px;
+      margin-bottom: 6px;
+    }
+    .ram-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      overflow: hidden;
+      position: relative;
+    }
+    .ram-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--teal);
+      transition: width 0.35s ease, background 0.25s ease;
+    }
+    .ram-fill.soft { background: var(--amber); }
+    .ram-fill.hard { background: var(--red); }
+    .ram-meta {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Main Workspace */
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--rail);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .top-title h1 {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .top-title p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .workspace {
+      padding: 20px 22px 34px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      max-width: 1480px;
+      width: 100%;
+    }
+    .view { display: none; flex-direction: column; gap: 18px; }
+    .view.active { display: flex; }
+
+    /* Buttons & Inputs */
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-hover); border-color: var(--teal); }
+    .btn.primary {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #ffffff;
+    }
+    .btn.primary:hover { background: var(--teal-hi); border-color: var(--teal-hi); }
+    .btn.danger { color: var(--red); border-color: rgba(229, 62, 62, 0.35); background: var(--red-bg); }
+    .btn.danger:hover { border-color: var(--red); }
+    .btn.sm { padding: 4px 9px; font-size: 11.5px; }
+
+    input, select, textarea {
+      background: var(--surface-2);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font: inherit;
+      font-size: 13px;
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid var(--teal);
+      outline-offset: 1px;
+      border-color: var(--teal);
+    }
+    textarea { font-family: var(--font-mono); font-size: 12px; resize: vertical; min-height: 76px; }
+    label { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+
+    /* Telemetry Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 13px 15px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 700;
+      margin: 4px 0 2px;
+      letter-spacing: -0.02em;
+    }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); }
+
+    /* Panels & Grids */
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+    .grid-eq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .panel-title {
+      font-family: var(--font-display);
+      font-size: 14.5px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .panel-sub { font-size: 12px; color: var(--muted); }
+
+    /* Status Badges (functional only) */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--ink-2);
+      border: 1px solid var(--border);
+    }
+    .tag.ok { background: var(--teal-bg); color: var(--teal-hi); border-color: rgba(23, 163, 152, 0.35); }
+    .tag.warn { background: var(--amber-bg); color: var(--amber); border-color: rgba(246, 173, 85, 0.35); }
+    .tag.err { background: var(--red-bg); color: var(--red); border-color: rgba(229, 62, 62, 0.35); }
+    .tag.info { background: var(--sky-bg); color: var(--sky); border-color: rgba(56, 189, 248, 0.35); }
+
+    /* Accessible Tablist (Modern Web Guidance) */
+    .tablist {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scroll-snap-type: inline proximity;
+    }
+    .tablist [role="tab"] {
+      position: relative;
+      flex: none;
+      appearance: none;
+      background: transparent;
+      border: none;
+      padding: 8px 13px;
+      color: var(--muted);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      scroll-snap-align: start;
+    }
+    .tablist [role="tab"]:hover { color: var(--ink); }
+    .tablist [role="tab"][aria-selected="true"] {
+      color: var(--teal-hi);
+    }
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--teal);
+    }
+
+    /* Responsive Semantic Tables (Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(460px, 68vh);
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12.5px;
+    }
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--surface-2);
+    }
+    th, td {
+      padding: 9px 11px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    thead th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--surface);
+      font-weight: 600;
+    }
+    tbody tr:hover td, tbody tr:hover th { background: var(--surface-hover); }
+
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tbody tr {
+        margin-block-end: 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+      }
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--border);
+      }
+      tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      tbody td::before {
+        content: attr(data-label) ": ";
+        font-weight: 600;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+    }
+
+    /* Code & Pre */
+    pre.code {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      overflow: auto;
+      max-height: 320px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Memory & Handoff Cards */
+    .list-stack { display: flex; flex-direction: column; gap: 10px; }
+    .item-card {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .item-body { color: var(--ink); font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+    .item-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+
+    /* Graph Canvas */
+    .graph-stage {
+      position: relative;
+      height: 440px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: light-dark(#eaf0f8, #060b14);
+      overflow: hidden;
+    }
+    #graph-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    #graph-canvas:active { cursor: grabbing; }
+    .graph-legend {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+    }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+    /* Native Modal Dialog (Modern Web Guidance) */
+    dialog {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      width: min(560px, calc(100vw - 32px));
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop {
+      background: rgba(5, 10, 20, 0.64);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    dialog h1 {
+      font-family: var(--font-display);
+      font-size: 17px;
+      margin: 0 0 12px;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .form-full { grid-column: 1 / -1; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 60;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: var(--navy);
+      color: #f4f8fd;
+      border: 1px solid var(--teal);
+      font-size: 12.5px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+    #toast.show { display: block; }
+
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .grow { flex: 1 1 180px; }
+
+    @media (max-width: 960px) {
+      .grid-2, .grid-eq { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .shell { grid-template-columns: 1fr; }
+      .rail {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .nav-group { flex-direction: row; flex-wrap: wrap; }
+      .nav-btn { width: auto; }
+      .ram-widget { margin-top: 4px; }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="7" height="7" rx="2" stroke="#17A398" stroke-width="2"/>
+            <rect x="14" y="3" width="7" height="7" rx="2" stroke="#F6AD55" stroke-width="2"/>
+            <rect x="3" y="14" width="7" height="7" rx="2" stroke="#38BDF8" stroke-width="2"/>
+            <rect x="14" y="14" width="7" height="7" rx="2" fill="#17A398"/>
+            <path d="M10 6.5H14M6.5 10V14M17.5 10V14M10 17.5H14" stroke="#E2EEFC" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Unified Agent Env</div>
+          <div class="brand-sub"><span id="sse-dot" class="live-dot"></span><span id="sse-label">Connecting…</span></div>
+        </div>
+      </div>
+
+      <nav aria-label="Primary navigation">
+        <div class="nav-label">Microkernel</div>
+        <div class="nav-group">
+          <button type="button" class="nav-btn" data-view="overview" aria-current="page">
+            <span class="nav-left">Overview</span><span class="nav-count" id="nc-frozen">8</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="servers">
+            <span class="nav-left">Gateway &amp; Servers</span><span class="nav-count" id="nc-servers">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="tools">
+            <span class="nav-left">Tools &amp; Security</span><span class="nav-count" id="nc-tools">0</span>
+          </button>
+        </div>
+
+        <div class="nav-label">Shared Brain</div>
+        <div class="nav-group">
+          <button type="button" class="nav-btn" data-view="memory">
+            <span class="nav-left">Memory Brain</span><span class="nav-count" id="nc-mem">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="handoffs">
+            <span class="nav-left">Handoffs &amp; Leases</span><span class="nav-count" id="nc-ho">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="observatory">
+            <span class="nav-left">Topology &amp; Qdrant</span><span class="nav-count" id="nc-nodes">0</span>
+          </button>
+        </div>
+
+        <div class="nav-label">Ecosystem</div>
+        <div class="nav-group">
+          <button type="button" class="nav-btn" data-view="ecosystem">
+            <span class="nav-left">Plugins, AI &amp; Audit</span><span class="nav-count" id="nc-plugins">0</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="ram-widget">
+        <div class="ram-row">
+          <strong>Host RAM Guard</strong>
+          <span class="mono" id="rail-ram-pct">--%</span>
+        </div>
+        <div class="ram-bar"><div class="ram-fill" id="rail-ram-fill"></div></div>
+        <div class="ram-meta">
+          <span class="mono" id="rail-ram-gb">-- / -- GB</span>
+          <span class="mono" id="rail-rss">UAE -- MB</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="top-title">
+          <h1 id="view-title">Command Overview</h1>
+          <p id="view-desc">Frozen 8-tool MCP microkernel, shared multi-agent memory, security guard, and live telemetry.</p>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="btn sm" id="btn-refresh">Refresh</button>
+          <button type="button" class="btn sm" id="btn-reload-plugins">Reload Plugins</button>
+          <button type="button" class="btn sm" id="btn-flush-cache">Flush L1 Cache</button>
+          <button type="button" class="btn sm" id="btn-theme-toggle" title="Toggle light/dark override">Theme</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- VIEW 1: OVERVIEW -->
+        <section id="view-overview" class="view active" aria-label="Command Overview">
+          <div class="kpi-strip">
+            <div class="kpi">
+              <div class="kpi-lbl">Frozen MCP Surface</div>
+              <div class="kpi-val num" id="kpi-frozen">8 tools</div>
+              <div class="kpi-sub mono" id="kpi-surface-bytes">-- B · --% saved</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Active Memories</div>
+              <div class="kpi-val num" id="kpi-memories">0</div>
+              <div class="kpi-sub" id="kpi-mem-sub">0 superseded · 0 handles</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">L1 Cache &amp; Calls</div>
+              <div class="kpi-val num" id="kpi-calls">0</div>
+              <div class="kpi-sub" id="kpi-cache-sub">0% cache hit · 0 blocked</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Security Guard</div>
+              <div class="kpi-val num" id="kpi-security">Fail-Closed</div>
+              <div class="kpi-sub" id="kpi-sec-sub">0 quarantined · 0 open loops</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-lbl">Cross-Agent Bus</div>
+              <div class="kpi-val num" id="kpi-handoffs">0</div>
+              <div class="kpi-sub" id="kpi-leases-sub">0 open handoffs · 0 leases</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">8 Frozen Microkernel Tools</h2>
+                  <div class="panel-sub">Constant ~3 KB schema sent to every AI client — zero context bloat as servers grow.</div>
+                </div>
+                <span class="tag ok mono">POST /mcp · STDIO</span>
+              </div>
+              <div class="table-wrapper" tabindex="0" role="region" aria-label="Frozen microkernel tools">
+                <table>
+                  <thead>
+                    <tr><th>Tool</th><th>Channel</th><th>Purpose</th></tr>
+                  </thead>
+                  <tbody id="tbl-frozen"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Live Telemetry &amp; Connected AI Clients</h2>
+                  <div class="panel-sub">Real-time calls across Claude, Cursor, VS Code, Hermes, Antigravity &amp; local LLMs.</div>
+                </div>
+                <button type="button" class="btn sm" id="btn-run-doctor">Run Doctor</button>
+              </div>
+              <div id="ov-clients" class="row"></div>
+              <div class="list-stack" id="ov-audit"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: SERVERS & GATEWAY -->
+        <section id="view-servers" class="view" aria-label="Gateway and Servers">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">MCP Servers &amp; Plugin Providers</h2>
+                <div class="panel-sub">Lazy-start on demand, auto-sleep on idle, env allowlist isolation, and RAM kill-switch.</div>
+              </div>
+              <button type="button" class="btn primary" id="btn-open-add-server">+ Add External MCP Server</button>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-label="Configured MCP servers">
+              <table>
+                <thead>
+                  <tr><th>Server</th><th>Kind / Transport</th><th>State</th><th>Tools</th><th>RAM / Calls</th><th>Controls</th></tr>
+                </thead>
+                <tbody id="tbl-servers"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Kill-Switch &amp; Lifecycle History</h2>
+                <div class="panel-sub">Automatic reaps when child RAM exceeds cap or host RAM breaches hard limit.</div>
+              </div>
+            </div>
+            <div id="list-kills" class="list-stack"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: TOOLS PLAYGROUND & SECURITY -->
+        <section id="view-tools" class="view" aria-label="Tools Playground and Security">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">ScaleMCP Hybrid Discovery Tester</h2>
+                  <div class="panel-sub">Test FR/EN queries and exact server-name matching before agents invoke tools.</div>
+                </div>
+              </div>
+              <div class="row">
+                <input id="disc-query" class="grow" placeholder="Try: handle, memory, security, azure, graphe…" />
+                <select id="disc-mode" style="width:120px">
+                  <option value="">All modes</option>
+                  <option value="read">read</option>
+                  <option value="exec">exec</option>
+                </select>
+                <button type="button" class="btn primary" id="btn-disc-run">Discover</button>
+              </div>
+              <div class="table-wrapper" tabindex="0" role="region" aria-label="Indexed tools catalog">
+                <table>
+                  <thead>
+                    <tr><th>Tool</th><th>Mode</th><th>Pin Status</th><th>Description</th><th>Action</th></tr>
+                  </thead>
+                  <tbody id="tbl-tools"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Interactive Tool Playground</h2>
+                  <div class="panel-sub">Dispatch via real `mcp_read` or `mcp_exec` guardrails &amp; inspect CaMeL framing.</div>
+                </div>
+                <button type="button" class="btn sm" id="btn-reset-loops">Reset Loop Guard</button>
+              </div>
+              <div class="form-grid">
+                <div>
+                  <label for="pg-channel">Channel</label>
+                  <select id="pg-channel">
+                    <option value="read">mcp_read (cached, read-only)</option>
+                    <option value="exec">mcp_exec (mutating, no-auto)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="pg-server">Server / Plugin</label>
+                  <input id="pg-server" value="vector_visualizer" />
+                </div>
+                <div class="form-full">
+                  <label for="pg-tool">Tool Name</label>
+                  <input id="pg-tool" value="inspect_memory_health" />
+                </div>
+                <div class="form-full">
+                  <label for="pg-args">Arguments (JSON)</label>
+                  <textarea id="pg-args">{}</textarea>
+                </div>
+              </div>
+              <div class="row">
+                <button type="button" class="btn primary" id="btn-pg-exec">Execute Call</button>
+              </div>
+              <pre class="code" id="pg-output">// Click "Execute Call" or pick a tool from the catalog</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: MEMORY BRAIN -->
+        <section id="view-memory" class="view" aria-label="Unified Memory Brain">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Shared Bi-Temporal Memory Store (FTS5)</h2>
+                  <div class="panel-sub">Active vs superseded facts, provenance rank (`verified` &gt; `observed` &gt; `inferred`).</div>
+                </div>
+                <button type="button" class="btn primary" id="btn-open-remember">+ Remember Fact</button>
+              </div>
+              <div class="row">
+                <input id="mem-search" class="grow" placeholder="Full-text search across all projects &amp; agents…" />
+                <select id="mem-status" style="width:130px">
+                  <option value="active">Active only</option>
+                  <option value="all">Include history</option>
+                  <option value="superseded">Superseded</option>
+                  <option value="retracted">Retracted</option>
+                </select>
+                <button type="button" class="btn" id="btn-mem-search">Search</button>
+              </div>
+              <div class="list-stack" id="list-memories"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Warm Digest (`ACTIVE_STATE.md`)</h2>
+                  <div class="panel-sub">Automatically refreshed on leases &amp; handoffs for zero-latency agent boot.</div>
+                </div>
+                <button type="button" class="btn sm" id="btn-sync-warm">Sync Now</button>
+              </div>
+              <pre class="code" id="warm-content">Loading…</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: HANDOFFS, LEASES & HANDLES -->
+        <section id="view-handoffs" class="view" aria-label="Handoffs, Leases and Handles">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Cross-Agent Handoff Timeline</h2>
+                  <div class="panel-sub">Structured handoffs linking short KYRX `hdl_*` artifacts instead of raw transcripts.</div>
+                </div>
+                <button type="button" class="btn primary" id="btn-open-handoff">+ Publish Handoff</button>
+              </div>
+              <div class="list-stack" id="list-handoffs"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Advisory Scope Leases &amp; Handles Vault</h2>
+                  <div class="panel-sub">Fine-grained `project:scope` leases (15m TTL) + SHA-256 artifacts.</div>
+                </div>
+                <button type="button" class="btn sm" id="btn-open-lease">+ Acquire Lease</button>
+              </div>
+              <div class="tablist" role="tablist" aria-label="Coordination panels">
+                <button type="button" role="tab" id="tab-leases" aria-selected="true">Active Leases</button>
+                <button type="button" role="tab" id="tab-handles" aria-selected="false">KYRX Handles Vault</button>
+              </div>
+              <div role="tabpanel" id="panel-leases" aria-labelledby="tab-leases">
+                <div class="list-stack" id="list-leases"></div>
+              </div>
+              <div role="tabpanel" id="panel-handles" aria-labelledby="tab-handles" hidden>
+                <div class="list-stack" id="list-handles"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: TOPOLOGY & QDRANT OBSERVATORY -->
+        <section id="view-observatory" class="view" aria-label="Topology and Qdrant Observatory">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Bounded Knowledge &amp; MCP Topology Observatory</h2>
+                  <div class="panel-sub">Click any node to inspect details. Drag to pan. Zero external CDN or O(n²) lag.</div>
+                </div>
+                <div class="row">
+                  <select id="graph-filter" style="width:130px">
+                    <option value="all">All node types</option>
+                    <option value="memory">Memories</option>
+                    <option value="server">Servers/Plugins</option>
+                    <option value="agent">Agents</option>
+                  </select>
+                  <button type="button" class="btn sm" id="btn-graph-reload">Redraw</button>
+                </div>
+              </div>
+              <div class="graph-stage">
+                <canvas id="graph-canvas" aria-label="Interactive topology graph"></canvas>
+                <div class="graph-legend">
+                  <span><i class="legend-dot" style="background:#17A398"></i>Kernel</span>
+                  <span><i class="legend-dot" style="background:#38BDF8"></i>Server/Plugin</span>
+                  <span><i class="legend-dot" style="background:#F6AD55"></i>Agent</span>
+                  <span><i class="legend-dot" style="background:#A78BFA"></i>Project</span>
+                  <span><i class="legend-dot" style="background:#34D399"></i>Memory</span>
+                  <span><i class="legend-dot" style="background:#FB7185"></i>Handoff/Handle</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Node Inspector &amp; Live Qdrant Health</h2>
+                  <div class="panel-sub">Inspect clicked topology nodes and optional Tier-2 Qdrant vector collections.</div>
+                </div>
+              </div>
+              <pre class="code" id="graph-inspector">// Click any node in the graph to inspect its metadata</pre>
+              <h3 class="panel-title" style="margin-top:6px">Qdrant Tier-2 Status</h3>
+              <div id="qdrant-status" class="list-stack"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: PLUGINS, AI CLIENTS & AUDIT -->
+        <section id="view-ecosystem" class="view" aria-label="Plugins, AI Clients and Audit">
+          <div class="grid-eq">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Hot-Reloadable Microkernel Plugins</h2>
+                  <div class="panel-sub">Crash-isolated modules loaded from `plugins/*/plugin.json`.</div>
+                </div>
+                <button type="button" class="btn sm" id="btn-eco-reload">Hot Reload</button>
+              </div>
+              <div class="list-stack" id="list-plugins"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">Appearance &amp; Theme Preference</h2>
+                  <div class="panel-sub">Follows system color-scheme by default, or pin Dark / Light explicitly.</div>
+                </div>
+              </div>
+              <div class="row" id="theme-controls">
+                <button type="button" class="btn sm" data-set-theme="system">System</button>
+                <button type="button" class="btn sm" data-set-theme="dark">Dark</button>
+                <button type="button" class="btn sm" data-set-theme="light">Light</button>
+                <span class="tag mono" id="theme-current">system</span>
+              </div>
+              <h3 class="panel-title" style="margin-top:8px">Recent Security &amp; Call Audit Log</h3>
+              <div class="table-wrapper" tabindex="0" role="region" aria-label="Audit log">
+                <table>
+                  <thead>
+                    <tr><th>Time</th><th>Client</th><th>Target</th><th>Status</th><th>ms</th></tr>
+                  </thead>
+                  <tbody id="tbl-audit"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">7 AI Clients Hub — One-Click Config Snippets</h2>
+                <div class="panel-sub">Connect Claude Desktop, Claude Code, Cursor, VS Code, Hermes, Antigravity &amp; OpenCode to ONE endpoint.</div>
+              </div>
+              <select id="client-transport" style="width:185px">
+                <option value="http">Streamable HTTP (/mcp)</option>
+                <option value="stdio">STDIO (uae serve)</option>
+              </select>
+            </div>
+            <div class="table-wrapper" tabindex="0" role="region" aria-label="AI clients integration">
+              <table>
+                <thead>
+                  <tr><th>AI Client</th><th>Status</th><th>Config Path</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="tbl-clients"></tbody>
+              </table>
+            </div>
+            <pre class="code" id="client-snippet">// Select "View Snippet" on any AI client above to inspect or copy its exact MCP config</pre>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD SERVER -->
+  <dialog id="dlg-server" closedby="any" aria-labelledby="dlg-server-title">
+    <h1 id="dlg-server-title">Add External MCP Server</h1>
+    <form method="dialog" id="form-server">
+      <div class="form-grid">
+        <div>
+          <label for="srv-name">Server Name</label>
+          <input id="srv-name" required placeholder="e.g. github, sqlite, act-ai" />
+        </div>
+        <div>
+          <label for="srv-transport">Transport</label>
+          <select id="srv-transport">
+            <option value="stdio">STDIO (local process)</option>
+            <option value="http">Streamable HTTP (URL)</option>
+          </select>
+        </div>
+        <div class="form-full">
+          <label for="srv-command">Command (STDIO) or URL (HTTP)</label>
+          <input id="srv-command" required placeholder="py -3.12  OR  http://127.0.0.1:9000/mcp" autofocus />
+        </div>
+        <div class="form-full">
+          <label for="srv-args">Arguments (space-separated, STDIO only)</label>
+          <input id="srv-args" placeholder="e.g. -m my_mcp_server" />
+        </div>
+        <div class="form-full">
+          <label for="srv-desc">Description</label>
+          <input id="srv-desc" placeholder="What capability does this server provide?" />
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close-dlg="dlg-server">Cancel</button>
+        <button type="submit" class="btn primary" value="save">Register Server</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: REMEMBER / SUPERSEDE -->
+  <dialog id="dlg-remember" closedby="any" aria-labelledby="dlg-remember-title">
+    <h1 id="dlg-remember-title">Remember Shared Fact</h1>
+    <form method="dialog" id="form-remember">
+      <input type="hidden" id="rem-supersedes" value="" />
+      <div class="form-grid">
+        <div>
+          <label for="rem-project">Project</label>
+          <input id="rem-project" value="global" required />
+        </div>
+        <div>
+          <label for="rem-agent">Agent</label>
+          <input id="rem-agent" value="dashboard" required />
+        </div>
+        <div>
+          <label for="rem-type">Type</label>
+          <select id="rem-type">
+            <option value="fact">fact</option>
+            <option value="decision">decision</option>
+            <option value="bugfix">bugfix</option>
+            <option value="procedure">procedure</option>
+            <option value="architecture">architecture</option>
+            <option value="warning">warning</option>
+          </select>
+        </div>
+        <div>
+          <label for="rem-prov">Provenance</label>
+          <select id="rem-prov">
+            <option value="verified">verified (highest rank)</option>
+            <option value="observed" selected>observed</option>
+            <option value="inferred">inferred</option>
+          </select>
+        </div>
+        <div>
+          <label for="rem-imp">Importance (1–5)</label>
+          <input id="rem-imp" type="number" min="1" max="5" value="4" />
+        </div>
+        <div>
+          <label for="rem-tags">Tags</label>
+          <input id="rem-tags" placeholder="mcp, security, gateway" />
+        </div>
+        <div class="form-full">
+          <label for="rem-content">Fact / Decision Content</label>
+          <textarea id="rem-content" required autofocus placeholder="Concise reusable knowledge for all AI agents…"></textarea>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close-dlg="dlg-remember">Cancel</button>
+        <button type="submit" class="btn primary" value="save">Save to Brain</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: PUBLISH HANDOFF -->
+  <dialog id="dlg-handoff" closedby="any" aria-labelledby="dlg-handoff-title">
+    <h1 id="dlg-handoff-title">Publish Cross-Agent Handoff</h1>
+    <form method="dialog" id="form-handoff">
+      <div class="form-grid">
+        <div>
+          <label for="ho-project">Project</label>
+          <input id="ho-project" value="unified-agent-env" required />
+        </div>
+        <div>
+          <label for="ho-from">From Agent</label>
+          <input id="ho-from" value="dashboard" required />
+        </div>
+        <div>
+          <label for="ho-to">To Agent</label>
+          <input id="ho-to" value="any" />
+        </div>
+        <div>
+          <label for="ho-handles">KYRX Handles (comma-separated)</label>
+          <input id="ho-handles" placeholder="hdl_xxxx, hdl_yyyy" />
+        </div>
+        <div class="form-full">
+          <label for="ho-summary">Summary</label>
+          <textarea id="ho-summary" required autofocus placeholder="What was finished and verified?"></textarea>
+        </div>
+        <div class="form-full">
+          <label for="ho-next">Next Actions</label>
+          <input id="ho-next" placeholder="Exact next step for the receiving AI agent" />
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close-dlg="dlg-handoff">Cancel</button>
+        <button type="submit" class="btn primary" value="save">Publish Handoff</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: ACQUIRE LEASE -->
+  <dialog id="dlg-lease" closedby="any" aria-labelledby="dlg-lease-title">
+    <h1 id="dlg-lease-title">Acquire Advisory Scope Lease</h1>
+    <form method="dialog" id="form-lease">
+      <div class="form-grid">
+        <div>
+          <label for="ls-project">Project</label>
+          <input id="ls-project" value="unified-agent-env" required />
+        </div>
+        <div>
+          <label for="ls-scope">Scope (file or glob)</label>
+          <input id="ls-scope" value="src/gateway/*" required autofocus />
+        </div>
+        <div>
+          <label for="ls-agent">Agent</label>
+          <input id="ls-agent" value="dashboard" required />
+        </div>
+        <div>
+          <label for="ls-ttl">TTL (minutes)</label>
+          <input id="ls-ttl" type="number" min="1" max="120" value="15" />
+        </div>
+        <div class="form-full">
+          <label for="ls-note">Note</label>
+          <input id="ls-note" placeholder="Refactoring bridge timeouts" />
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close-dlg="dlg-lease">Cancel</button>
+        <button type="submit" class="btn primary" value="save">Acquire Lease</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: CONFIRM RETRACT (autofocus on Cancel per Modern Web Guidance) -->
+  <dialog id="dlg-confirm" closedby="closerequest" aria-labelledby="dlg-confirm-title">
+    <h1 id="dlg-confirm-title">Retract this memory?</h1>
+    <p id="dlg-confirm-msg" style="color:var(--ink-2);margin:0 0 12px"></p>
+    <form method="dialog">
+      <div class="dialog-actions">
+        <button type="submit" class="btn" value="cancel" autofocus>Cancel</button>
+        <button type="submit" class="btn danger" value="confirm">Retract</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const TOKEN = window.__UAE_TOKEN__ || "";
+      const VIEW_META = {
+        overview: ["Command Overview", "Frozen 8-tool MCP microkernel, shared multi-agent memory, security guard, and live telemetry."],
+        servers: ["Gateway & Servers", "Lazy-start external STDIO/HTTP MCP servers, env allowlist isolation, and RAM kill-switch."],
+        tools: ["Tools Playground & Security", "ScaleMCP bilingual discovery, interactive caller, SHA-256 drift quarantine, and loop guard."],
+        memory: ["Shared Memory Brain", "Bi-temporal SQLite WAL + FTS5 knowledge store with provenance ranking and warm ACTIVE_STATE digest."],
+        handoffs: ["Handoffs, Leases & KYRX Handles", "Cross-agent coordination without overwriting files or blowing context with raw transcripts."],
+        observatory: ["Topology & Qdrant Observatory", "Bounded O(n) knowledge/system graph and live Tier-2 Qdrant vector collection diagnostics."],
+        ecosystem: ["Plugins, AI Clients & Audit", "Hot-reload plugins, 7 AI client config snippets, theme preference, and real-time audit log."],
+      };
+
+      let state = {
+        view: "overview",
+        overview: null,
+        clients: [],
+        graph: null,
+        graphNodesPos: [],
+        graphPan: { x: 0, y: 0 },
+        confirmCallback: null,
+      };
+
+      const $ = (sel) => document.querySelector(sel);
+      const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+      function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+
+      function toast(msg) {
+        const el = $("#toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove("show"), 3200);
+      }
+
+      async function api(path, opts = {}) {
+        const headers = Object.assign({ "X-UAE-Token": TOKEN }, opts.headers || {});
+        if (opts.body && typeof opts.body !== "string") {
+          headers["Content-Type"] = "application/json";
+          opts.body = JSON.stringify(opts.body);
+        }
+        const res = await fetch(path, Object.assign({}, opts, { headers }));
+        const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+        if (!res.ok && data.ok !== false) data.ok = false;
+        return data;
+      }
+
+      // --- Theme (Modern Web Guidance dark-mode-toggle) ---
+      const metaScheme = document.querySelector('meta[name="color-scheme"]');
+      function getStoredScheme() {
+        try { return localStorage.getItem("uae-color-scheme"); } catch { return null; }
+      }
+      function systemScheme() {
+        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      function applyScheme(mode) {
+        if (mode === "dark" || mode === "light") {
+          metaScheme.content = mode;
+          try { localStorage.setItem("uae-color-scheme", mode); } catch {}
+        } else {
+          metaScheme.content = "light dark";
+          try { localStorage.removeItem("uae-color-scheme"); } catch {}
+        }
+        const cur = getStoredScheme() || "system";
+        const curLbl = $("#theme-current");
+        if (curLbl) curLbl.textContent = cur === "system" ? `system (${systemScheme()})` : cur;
+      }
+      $("#btn-theme-toggle").addEventListener("click", () => {
+        const rendered = getStoredScheme() || systemScheme();
+        const target = rendered === "dark" ? "light" : "dark";
+        applyScheme(target === systemScheme() ? "system" : target);
+      });
+      $$("[data-set-theme]").forEach((b) => b.addEventListener("click", () => applyScheme(b.dataset.setTheme)));
+      window.addEventListener("storage", (e) => {
+        if (e.key === "uae-color-scheme") applyScheme(e.newValue || "system");
+      });
+      applyScheme(getStoredScheme() || "system");
+
+      // --- Dialog light-dismiss fallback (Modern Web Guidance dialog guide) ---
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        const outside = (e, d) => {
+          const r = d.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        for (const d of $$('dialog[closedby="any"]')) {
+          let downOut = false;
+          d.addEventListener("pointerdown", (e) => { downOut = outside(e, d); });
+          d.addEventListener("pointerup", (e) => { if (downOut && outside(e, d)) d.close(); });
+        }
+      }
+      $$("[data-close-dlg]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const dlg = document.getElementById(btn.dataset.closeDlg);
+          if (dlg) dlg.close("cancel");
+        });
+      });
+
+      // --- Navigation ---
+      function switchView(name) {
+        state.view = name;
+        $$(".nav-btn").forEach((b) => b.setAttribute("aria-current", b.dataset.view === name ? "page" : "false"));
+        $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
+        const [title, desc] = VIEW_META[name] || VIEW_META.overview;
+        $("#view-title").textContent = title;
+        $("#view-desc").textContent = desc;
+        loadViewData(name);
+      }
+      $$(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
+
+      // --- Accessible sub-tabs (Handoffs view) ---
+      const subTabs = [$("#tab-leases"), $("#tab-handles")];
+      function selectSubTab(target) {
+        subTabs.forEach((t) => {
+          const sel = t === target;
+          t.setAttribute("aria-selected", sel ? "true" : "false");
+          t.tabIndex = sel ? 0 : -1;
+        });
+        $("#panel-leases").hidden = target !== $("#tab-leases");
+        $("#panel-handles").hidden = target !== $("#tab-handles");
+      }
+      subTabs.forEach((t, idx) => {
+        t.addEventListener("click", () => selectSubTab(t));
+        t.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            const next = subTabs[(idx + 1) % subTabs.length];
+            selectSubTab(next);
+            next.focus();
+          }
+        });
+      });
+
+      // --- Data Loaders ---
+      async function loadOverview() {
+        const ov = await api("/api/overview");
+        if (!ov.ok) return;
+        state.overview = ov;
+
+        // Rail RAM widget
+        const ram = ov.ram || {};
+        const pct = Number(ram.host_ram_pct || 0);
+        $("#rail-ram-pct").textContent = `${pct.toFixed(1)}%`;
+        const fill = $("#rail-ram-fill");
+        fill.style.width = `${Math.min(100, pct)}%`;
+        fill.className = "ram-fill" + (ram.over_hard_cap ? " hard" : ram.over_soft_cap ? " soft" : "");
+        $("#rail-ram-gb").textContent = `${ram.host_ram_used_gb ?? 0} / ${ram.host_ram_total_gb ?? 0} GB`;
+        $("#rail-rss").textContent = `UAE ${ram.process_rss_mb ?? 0} MB`;
+
+        // Nav counters
+        const c = ov.counts || {};
+        $("#nc-servers").textContent = (ov.servers || []).length;
+        $("#nc-tools").textContent = ov.indexed_tools ?? 0;
+        $("#nc-mem").textContent = c.memories_active ?? 0;
+        $("#nc-ho").textContent = (c.handoffs_open ?? 0) + (c.leases_active ?? 0);
+        $("#nc-plugins").textContent = (ov.plugins || []).filter((p) => p.status === "active").length;
+
+        // KPIs
+        $("#kpi-frozen").textContent = `${(ov.frozen_tools || []).length} tools`;
+        $("#kpi-surface-bytes").textContent = `${ov.frozen_surface_bytes || 0} B · ${ov.context_savings_pct || 0}% saved`;
+        $("#kpi-memories").textContent = c.memories_active ?? 0;
+        $("#kpi-mem-sub").textContent = `${c.memories_superseded ?? 0} superseded · ${c.handles_total ?? 0} handles`;
+        const au = ov.audit || {};
+        const ca = ov.cache || {};
+        $("#kpi-calls").textContent = au.total_calls ?? 0;
+        $("#kpi-cache-sub").textContent = `${ca.hit_rate_pct ?? 0}% cache hit · ${au.blocked_calls ?? 0} blocked`;
+        const sec = ov.security || {};
+        $("#kpi-security").textContent = sec.fail_closed ? "Fail-Closed" : "Permissive";
+        $("#kpi-sec-sub").textContent = `${sec.quarantined_tools ?? 0} quarantined · ${Object.keys(sec.open_circuits || {}).length} loops`;
+        $("#kpi-handoffs").textContent = c.handoffs_open ?? 0;
+        $("#kpi-leases-sub").textContent = `${c.handoffs_open ?? 0} open handoffs · ${c.leases_active ?? 0} leases`;
+
+        // Frozen tools table
+        $("#tbl-frozen").innerHTML = (ov.frozen_specs || [])
+          .map((t) => {
+            const isExec = t.annotations && t.annotations.destructiveHint;
+            return `<tr>
+              <th scope="row" class="mono">${esc(t.name)}</th>
+              <td data-label="Channel"><span class="tag ${isExec ? "warn" : "ok"}">${isExec ? "exec" : "read/coord"}</span></td>
+              <td data-label="Purpose">${esc(t.description)}</td>
+            </tr>`;
+          })
+          .join("");
+
+        // Connected AI clients
+        const clients = au.active_clients || [];
+        $("#ov-clients").innerHTML = clients.length
+          ? clients.map((cl) => `<span class="tag info">${esc(cl.client)} · ${cl.calls} calls</span>`).join("")
+          : `<span class="panel-sub">No MCP tool calls yet — run Playground or connect an AI client.</span>`;
+
+        // Recent audit feed
+        const recent = ov.recent_audit || [];
+        $("#ov-audit").innerHTML = recent.length
+          ? recent.slice(0, 7).map((ev) => `
+              <div class="item-card">
+                <div class="item-head">
+                  <span class="mono"><strong>${esc(ev.server)}/${esc(ev.tool)}</strong></span>
+                  <div class="row">
+                    ${ev.cached ? `<span class="tag info">CACHE</span>` : ""}
+                    <span class="tag ${ev.status === "ok" ? "ok" : ev.status === "blocked" ? "warn" : "err"}">${esc(ev.status)}</span>
+                  </div>
+                </div>
+                <div class="item-foot">
+                  <span>client: <strong class="mono">${esc(ev.client)}</strong> · ${esc(ev.channel)}</span>
+                  <span class="mono">${ev.latency_ms} ms · ${esc(ev.ts.slice(11, 19))}</span>
+                </div>
+                ${ev.reason ? `<div class="mono" style="font-size:11px;color:var(--amber)">${esc(ev.reason)}</div>` : ""}
+              </div>`).join("")
+          : `<div class="panel-sub">Audit feed is clean.</div>`;
+      }
+
+      async function loadServers() {
+        const res = await api("/api/servers");
+        if (!res.ok) return;
+        const rows = res.servers || [];
+        $("#tbl-servers").innerHTML = rows.length
+          ? rows.map((s) => `
+              <tr>
+                <th scope="row" class="mono">${esc(s.name)}</th>
+                <td data-label="Kind"><span class="tag">${esc(s.kind)}</span> <span class="mono">${esc(s.transport)}</span></td>
+                <td data-label="State">
+                  <span class="tag ${s.running ? "ok" : ""}">${s.running ? "running" : "idle"}</span>
+                  ${s.pinned ? `<span class="tag info">pinned</span>` : ""}
+                  ${s.quarantined_count ? `<span class="tag err">${s.quarantined_count} drift</span>` : ""}
+                </td>
+                <td data-label="Tools" class="mono">${s.tool_count}</td>
+                <td data-label="RAM/Calls" class="mono">${s.rss_mb} MB · ${s.calls} calls</td>
+                <td data-label="Controls">
+                  <div class="row">
+                    ${s.kind === "external" ? `
+                      <button type="button" class="btn sm" data-srv-act="wake" data-srv="${esc(s.name)}">Wake/Index</button>
+                      <button type="button" class="btn sm" data-srv-act="sleep" data-srv="${esc(s.name)}">Sleep</button>
+                      <button type="button" class="btn sm" data-srv-act="pin" data-srv="${esc(s.name)}" data-pinned="${s.pinned ? "0" : "1"}">${s.pinned ? "Unpin" : "Pin"}</button>
+                      <button type="button" class="btn sm danger" data-srv-act="delete" data-srv="${esc(s.name)}">Delete</button>
+                    ` : `<span class="panel-sub">Managed via Plugins</span>`}
+                  </div>
+                </td>
+              </tr>`).join("")
+          : `<tr><td colspan="6">No servers registered.</td></tr>`;
+
+        $$("[data-srv-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const srv = btn.dataset.srv;
+            const action = btn.dataset.srvAct;
+            const payload = { action };
+            if (action === "pin") payload.pinned = btn.dataset.pinned === "1";
+            const r = await api(`/api/servers/${encodeURIComponent(srv)}/action`, { method: "POST", body: payload });
+            toast(r.ok ? `${srv}: ${action} ok` : `Error: ${r.error || r.message}`);
+            loadServers();
+            loadOverview();
+          });
+        });
+
+        const kills = res.kills || [];
+        $("#list-kills").innerHTML = kills.length
+          ? kills.map((k) => `
+              <div class="item-card">
+                <div class="item-head">
+                  <strong class="mono">${esc(k.server)}</strong>
+                  <span class="tag warn">${esc(k.reason)}</span>
+                </div>
+                <div class="item-foot">
+                  <span class="mono">child ${k.rss_mb} MB · host ${k.host_ram_pct}%</span>
+                  <span class="mono">${esc(k.ts)}</span>
+                </div>
+              </div>`).join("")
+          : `<div class="panel-sub">No kill-switch events recorded.</div>`;
+      }
+
+      async function loadTools(discoverQuery = null) {
+        let items = [];
+        if (discoverQuery !== null && discoverQuery.trim() !== "") {
+          const r = await api("/api/tools/discover", {
+            method: "POST",
+            body: { query: discoverQuery, mode: $("#disc-mode").value, limit: 25 },
+          });
+          items = r.tools || [];
+        } else {
+          const r = await api("/api/tools");
+          items = r.tools || [];
+          const m = $("#disc-mode").value;
+          if (m) items = items.filter((t) => t.mode === m);
+        }
+
+        $("#tbl-tools").innerHTML = items.length
+          ? items.map((t) => `
+              <tr>
+                <th scope="row" class="mono">${esc(t.server)}/${esc(t.name)}</th>
+                <td data-label="Mode"><span class="tag ${t.mode === "read" ? "ok" : "warn"}">${esc(t.mode)}</span></td>
+                <td data-label="Pin">${t.quarantined ? `<span class="tag err">QUARANTINED</span>` : `<span class="tag ok">SHA-256 OK</span>`}</td>
+                <td data-label="Description">${esc((t.description || "").slice(0, 120))}</td>
+                <td data-label="Action">
+                  <div class="row">
+                    <button type="button" class="btn sm" data-pick-srv="${esc(t.server)}" data-pick-tool="${esc(t.name)}" data-pick-mode="${esc(t.mode)}">Try</button>
+                    ${t.quarantined ? `<button type="button" class="btn sm primary" data-approve-srv="${esc(t.server)}" data-approve-tool="${esc(t.name)}">Approve Drift</button>` : ""}
+                  </div>
+                </td>
+              </tr>`).join("")
+          : `<tr><td colspan="5">No matching tools.</td></tr>`;
+
+        $$("[data-pick-tool]").forEach((b) => {
+          b.addEventListener("click", () => {
+            $("#pg-server").value = b.dataset.pickSrv;
+            $("#pg-tool").value = b.dataset.pickTool;
+            $("#pg-channel").value = b.dataset.pickMode === "read" ? "read" : "exec";
+            $("#pg-args").value = "{}";
+            toast(`Loaded ${b.dataset.pickSrv}/${b.dataset.pickTool} into Playground`);
+          });
+        });
+        $$("[data-approve-tool]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const r = await api("/api/tools/approve", {
+              method: "POST",
+              body: { server: b.dataset.approveSrv, tool: b.dataset.approveTool },
+            });
+            toast(r.ok ? `Approved ${r.tool_key}` : r.error);
+            loadTools($("#disc-query").value);
+            loadOverview();
+          });
+        });
+      }
+
+      async function loadMemory() {
+        const q = $("#mem-search").value.trim();
+        const status = $("#mem-status").value;
+        let items = [];
+        if (q) {
+          const r = await api(`/api/recall?q=${encodeURIComponent(q)}&all=${status === "all" ? "1" : "0"}&limit=30`);
+          items = r.memories || [];
+        } else {
+          const r = await api(`/api/memories?status=${encodeURIComponent(status)}&limit=60`);
+          items = r.memories || [];
+        }
+
+        $("#list-memories").innerHTML = items.length
+          ? items.map((m) => `
+              <div class="item-card">
+                <div class="item-head">
+                  <div class="row">
+                    <span class="tag info">${esc(m.project)}</span>
+                    <span class="tag">${esc(m.type)}</span>
+                    <span class="tag ${m.provenance === "verified" ? "ok" : m.provenance === "observed" ? "info" : "warn"}">${esc(m.provenance)}</span>
+                    ${m.status !== "active" ? `<span class="tag err">${esc(m.status)}</span>` : ""}
+                  </div>
+                  <span class="mono" style="font-size:11px;color:var(--muted)">${esc(m.id)} · P${m.importance}</span>
+                </div>
+                <div class="item-body">${esc(m.content)}</div>
+                <div class="item-foot">
+                  <span>agent: <strong class="mono">${esc(m.agent)}</strong>${m.tags ? ` · #${esc(m.tags)}` : ""}</span>
+                  <div class="row">
+                    ${m.status === "active" ? `
+                      <button type="button" class="btn sm" data-sup-id="${esc(m.id)}" data-sup-proj="${esc(m.project)}">Supersede</button>
+                      <button type="button" class="btn sm danger" data-del-id="${esc(m.id)}">Retract</button>
+                    ` : `<span class="mono">valid_until: ${esc(m.valid_until || "")}</span>`}
+                  </div>
+                </div>
+              </div>`).join("")
+          : `<div class="panel-sub">No memories match this filter.</div>`;
+
+        $$("[data-sup-id]").forEach((b) => {
+          b.addEventListener("click", () => {
+            $("#dlg-remember-title").textContent = `Supersede ${b.dataset.supId}`;
+            $("#rem-supersedes").value = b.dataset.supId;
+            $("#rem-project").value = b.dataset.supProj;
+            $("#rem-content").value = "";
+            $("#dlg-remember").showModal();
+          });
+        });
+        $$("[data-del-id]").forEach((b) => {
+          b.addEventListener("click", () => {
+            const mid = b.dataset.delId;
+            $("#dlg-confirm-msg").textContent = `Memory ${mid} will be marked 'retracted' (bi-temporal audit history is preserved).`;
+            state.confirmCallback = async () => {
+              const r = await api(`/api/memories/${encodeURIComponent(mid)}`, { method: "DELETE" });
+              toast(r.ok ? `Retracted ${mid}` : r.error);
+              loadMemory();
+              loadOverview();
+            };
+            $("#dlg-confirm").showModal();
+          });
+        });
+
+        const warm = await api("/api/warm");
+        if (warm.ok) $("#warm-content").textContent = warm.content || "(empty)";
+      }
+
+      async function loadHandoffs() {
+        const [hoRes, lsRes, hdlRes] = await Promise.all([api("/api/handoffs"), api("/api/leases"), api("/api/handles")]);
+        const handoffs = hoRes.handoffs || [];
+        $("#list-handoffs").innerHTML = handoffs.length
+          ? handoffs.map((h) => `
+              <div class="item-card">
+                <div class="item-head">
+                  <div class="row">
+                    <span class="tag info">${esc(h.project)}</span>
+                    <strong class="mono">${esc(h.from_agent)} → ${esc(h.to_agent)}</strong>
+                  </div>
+                  <span class="tag ${h.status === "open" ? "warn" : "ok"}">${esc(h.status)}</span>
+                </div>
+                <div class="item-body">${esc(h.summary)}</div>
+                ${h.next_actions ? `<div style="font-size:12px;color:var(--ink-2)"><strong>Next:</strong> ${esc(h.next_actions)}</div>` : ""}
+                <div class="item-foot">
+                  <div class="row">
+                    ${(h.handles || []).map((id) => `<button type="button" class="btn sm mono" data-open-hdl="${esc(id)}">${esc(id)}</button>`).join("")}
+                    <span class="mono">${esc(h.created_at)}</span>
+                  </div>
+                  ${h.status === "open" ? `<button type="button" class="btn sm primary" data-resolve-ho="${esc(h.id)}">Mark Done</button>` : ""}
+                </div>
+              </div>`).join("")
+          : `<div class="panel-sub">No handoffs yet.</div>`;
+
+        $$("[data-resolve-ho]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const r = await api(`/api/handoffs/${encodeURIComponent(b.dataset.resolveHo)}/resolve`, { method: "POST", body: {} });
+            toast(r.ok ? `Resolved ${b.dataset.resolveHo}` : r.error);
+            loadHandoffs();
+            loadOverview();
+          });
+        });
+
+        const leases = lsRes.leases || [];
+        $("#list-leases").innerHTML = leases.length
+          ? leases.map((l) => `
+              <div class="item-card">
+                <div class="item-head">
+                  <strong class="mono">${esc(l.lease_key)}</strong>
+                  <span class="tag warn">${esc(l.agent)}</span>
+                </div>
+                <div class="item-body">${esc(l.note || "Active scope lease")}</div>
+                <div class="item-foot">
+                  <span class="mono">expires: ${esc(l.expires_at)}</span>
+                  <button type="button" class="btn sm danger" data-rel-proj="${esc(l.project)}" data-rel-scope="${esc(l.scope)}" data-rel-agent="${esc(l.agent)}">Release</button>
+                </div>
+              </div>`).join("")
+          : `<div class="panel-sub">No active leases — all scopes free.</div>`;
+
+        $$("[data-rel-proj]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const r = await api("/api/leases", {
+              method: "POST",
+              body: { action: "release", project: b.dataset.relProj, scope: b.dataset.relScope, agent: b.dataset.relAgent },
+            });
+            toast(r.ok ? `Released ${r.released}` : r.error);
+            loadHandoffs();
+            loadOverview();
+          });
+        });
+
+        const handles = hdlRes.handles || [];
+        $("#list-handles").innerHTML = handles.length
+          ? handles.map((h) => `
+              <div class="item-card">
+                <div class="item-head">
+                  <strong class="mono">${esc(h.handle_id)}</strong>
+                  <span class="tag">${esc(h.kind)} · ${h.byte_size} B</span>
+                </div>
+                <div class="item-body">${esc(h.summary)}</div>
+                <div class="item-foot">
+                  <span class="mono">${esc(h.created_at)}</span>
+                  <button type="button" class="btn sm" data-open-hdl="${esc(h.handle_id)}">Inspect Payload</button>
+                </div>
+              </div>`).join("")
+          : `<div class="panel-sub">No KYRX handles stored yet.</div>`;
+
+        $$("[data-open-hdl]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const r = await api(`/api/handles/${encodeURIComponent(b.dataset.openHdl)}`);
+            if (r.ok) {
+              $("#pg-output").textContent = JSON.stringify(r, null, 2);
+              toast(`Handle ${r.handle_id} (${r.byte_size} B) loaded`);
+              alert(`${r.handle_id} (${r.byte_size} B)\n\n${String(r.content || "").slice(0, 1800)}`);
+            }
+          });
+        });
+      }
+
+      // --- Bounded 2D Radial Topology Graph (Ex-QadGraph Observatory) ---
+      const NODE_COLORS = {
+        kernel: "#17A398",
+        server: "#38BDF8",
+        plugin: "#0EA5E9",
+        agent: "#F6AD55",
+        project: "#A78BFA",
+        memory: "#34D399",
+        handoff: "#FB7185",
+        handle: "#F472B6",
+      };
+
+      async function loadObservatory() {
+        const g = await api("/api/graph");
+        if (!g.ok) return;
+        state.graph = g;
+        $("#nc-nodes").textContent = (g.nodes || []).length;
+        layoutAndDrawGraph();
+
+        const q = g.qdrant || {};
+        const qEl = $("#qdrant-status");
+        if (!q.up) {
+          qEl.innerHTML = `<div class="item-card"><div class="item-head"><strong>Qdrant Offline</strong><span class="tag">SQLite FTS5 Active</span></div><div class="panel-sub mono">${esc(q.url || "http://127.0.0.1:16333")} — 100% standalone mode</div></div>`;
+        } else {
+          qEl.innerHTML = (q.collections || []).length
+            ? q.collections.map((col) => `
+                <div class="item-card">
+                  <div class="item-head">
+                    <strong class="mono">${esc(col.name)}</strong>
+                    <span class="tag ok">${esc(col.status)}</span>
+                  </div>
+                  <div class="item-foot">
+                    <span class="mono">${col.points_count} points</span>
+                    <span class="mono">${col.indexed_vectors_count ?? 0} indexed vectors</span>
+                  </div>
+                </div>`).join("")
+            : `<div class="panel-sub">Qdrant reachable at ${esc(q.url)}, 0 collections.</div>`;
+        }
+      }
+
+      function layoutAndDrawGraph() {
+        const canvas = $("#graph-canvas");
+        const g = state.graph;
+        if (!canvas || !g) return;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(300, rect.width * dpr);
+        canvas.height = Math.max(240, rect.height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const filter = $("#graph-filter").value;
+        let nodes = g.nodes || [];
+        if (filter !== "all") {
+          nodes = nodes.filter((n) => n.kind === "kernel" || n.kind === filter || (filter === "server" && n.kind === "plugin"));
+        }
+        const idSet = new Set(nodes.map((n) => n.id));
+        const edges = (g.edges || []).filter((e) => idSet.has(e.source) && idSet.has(e.target));
+
+        const cx = rect.width / 2 + state.graphPan.x;
+        const cy = rect.height / 2 + state.graphPan.y;
+        const rings = {
+          kernel: 0,
+          server: Math.min(rect.width, rect.height) * 0.22,
+          plugin: Math.min(rect.width, rect.height) * 0.22,
+          project: Math.min(rect.width, rect.height) * 0.28,
+          agent: Math.min(rect.width, rect.height) * 0.36,
+          memory: Math.min(rect.width, rect.height) * 0.43,
+          handoff: Math.min(rect.width, rect.height) * 0.34,
+          handle: Math.min(rect.width, rect.height) * 0.30,
+        };
+        const grouped = {};
+        nodes.forEach((n) => {
+          const rKey = n.kind === "plugin" ? "server" : n.kind;
+          (grouped[rKey] = grouped[rKey] || []).push(n);
+        });
+
+        const phaseByKind = { kernel: 0, server: 0.2, project: 1.05, handoff: 2.05, handle: 3.1, agent: 0.65, memory: 0.35 };
+        const posMap = {};
+        const placed = [];
+        Object.entries(grouped).forEach(([kind, arr]) => {
+          const radius = rings[kind] ?? 120;
+          const phase = phaseByKind[kind] ?? 0;
+          arr.forEach((n, idx) => {
+            const angle = arr.length === 1 && radius === 0 ? 0 : phase + (idx / arr.length) * Math.PI * 2 - Math.PI / 2;
+            const x = cx + Math.cos(angle) * radius;
+            const y = cy + Math.sin(angle) * radius;
+            const r = n.kind === "kernel" ? 16 : n.kind === "project" || n.kind === "server" ? 10 : 7;
+            const item = { ...n, x, y, r };
+            posMap[n.id] = item;
+            placed.push(item);
+          });
+        });
+        state.graphNodesPos = placed;
+
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+        ctx.lineWidth = 1.1;
+        for (const e of edges) {
+          const a = posMap[e.source];
+          const b = posMap[e.target];
+          if (!a || !b) continue;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+
+        const isDark = getComputedStyle(document.documentElement).colorScheme === "dark" ||
+          (metaScheme.content === "dark") ||
+          (metaScheme.content === "light dark" && systemScheme() === "dark");
+        const labelColor = isDark ? "#e2eefc" : "#0f172a";
+
+        for (const n of placed) {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+          ctx.fillStyle = NODE_COLORS[n.kind] || "#17A398";
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = isDark ? "#08101d" : "#ffffff";
+          ctx.stroke();
+
+          const lbl = n.label.slice(0, 20);
+          ctx.font = "600 11px system-ui, sans-serif";
+          const tw = ctx.measureText(lbl).width;
+          ctx.fillStyle = isDark ? "rgba(7, 13, 24, 0.82)" : "rgba(255, 255, 255, 0.88)";
+          ctx.fillRect(n.x - tw / 2 - 4, n.y + n.r + 3, tw + 8, 15);
+          ctx.fillStyle = labelColor;
+          ctx.textAlign = "center";
+          ctx.fillText(lbl, n.x, n.y + n.r + 14);
+        }
+      }
+
+      // Graph click + pan interaction
+      (() => {
+        const canvas = $("#graph-canvas");
+        let dragging = false, startX = 0, startY = 0, moved = false;
+        canvas.addEventListener("pointerdown", (e) => {
+          dragging = true; moved = false; startX = e.clientX; startY = e.clientY;
+        });
+        window.addEventListener("pointermove", (e) => {
+          if (!dragging) return;
+          const dx = e.clientX - startX, dy = e.clientY - startY;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+          startX = e.clientX; startY = e.clientY;
+          state.graphPan.x += dx; state.graphPan.y += dy;
+          layoutAndDrawGraph();
+        });
+        window.addEventListener("pointerup", () => { dragging = false; });
+        canvas.addEventListener("click", (e) => {
+          if (moved) return;
+          const r = canvas.getBoundingClientRect();
+          const mx = e.clientX - r.left, my = e.clientY - r.top;
+          const hit = state.graphNodesPos.find((n) => Math.hypot(n.x - mx, n.y - my) <= n.r + 6);
+          if (hit) $("#graph-inspector").textContent = JSON.stringify(hit, null, 2);
+        });
+      })();
+
+      async function loadEcosystem() {
+        const [pRes, cRes, aRes] = await Promise.all([api("/api/plugins"), api("/api/clients"), api("/api/audit?limit=40")]);
+        const plugins = pRes.plugins || [];
+        $("#list-plugins").innerHTML = plugins.map((p) => `
+          <div class="item-card">
+            <div class="item-head">
+              <div><strong class="mono">${esc(p.name)}</strong> <span class="tag">${esc(p.kind)} v${esc(p.version)}</span></div>
+              <div class="row">
+                <span class="tag ${p.status === "active" ? "ok" : p.status === "error" ? "err" : ""}">${esc(p.status)}</span>
+                <button type="button" class="btn sm" data-toggle-pl="${esc(p.name)}" data-enable="${p.status === "active" ? "0" : "1"}">${p.status === "active" ? "Disable" : "Enable"}</button>
+              </div>
+            </div>
+            <div class="panel-sub">${esc(p.description)}</div>
+            ${p.error ? `<div class="mono" style="color:var(--red);font-size:11px">${esc(p.error)}</div>` : ""}
+          </div>`).join("");
+
+        $$("[data-toggle-pl]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const r = await api(`/api/plugins/${encodeURIComponent(b.dataset.togglePl)}/toggle`, {
+              method: "POST",
+              body: { enabled: b.dataset.enable === "1" },
+            });
+            toast(r.ok ? `${b.dataset.togglePl}: ${r.status}` : r.error);
+            loadEcosystem();
+            loadOverview();
+          });
+        });
+
+        state.clients = cRes.clients || [];
+        renderClientsTable();
+
+        const events = aRes.events || [];
+        $("#tbl-audit").innerHTML = events.length
+          ? events.map((ev) => `
+              <tr>
+                <th scope="row" class="mono">${esc(ev.ts.slice(11, 19))}</th>
+                <td data-label="Client" class="mono">${esc(ev.client)}</td>
+                <td data-label="Target" class="mono">${esc(ev.server)}/${esc(ev.tool)}</td>
+                <td data-label="Status"><span class="tag ${ev.status === "ok" ? "ok" : ev.status === "blocked" ? "warn" : "err"}">${esc(ev.status)}</span></td>
+                <td data-label="ms" class="mono">${ev.latency_ms}</td>
+              </tr>`).join("")
+          : `<tr><td colspan="5">No audit entries yet.</td></tr>`;
+      }
+
+      function renderClientsTable() {
+        const tr = $("#client-transport").value;
+        $("#tbl-clients").innerHTML = state.clients.map((c) => `
+          <tr>
+            <th scope="row">${esc(c.name)}</th>
+            <td data-label="Status">
+              <span class="tag ${c.configured ? "ok" : c.detected ? "info" : ""}">${c.configured ? "configured" : c.detected ? "detected" : "not found"}</span>
+            </td>
+            <td data-label="Config Path" class="mono" style="font-size:11px;word-break:break-all">${esc(c.config_path)}</td>
+            <td data-label="Actions">
+              <div class="row">
+                <button type="button" class="btn sm" data-view-snip="${esc(c.id)}">View Snippet</button>
+                <button type="button" class="btn sm primary" data-copy-snip="${esc(c.id)}">Copy</button>
+              </div>
+            </td>
+          </tr>`).join("");
+
+        const getSnip = (cid) => {
+          const item = state.clients.find((x) => x.id === cid);
+          return item ? (tr === "stdio" ? item.snippet_stdio : item.snippet_http) : "";
+        };
+        $$("[data-view-snip]").forEach((b) => {
+          b.addEventListener("click", () => { $("#client-snippet").textContent = getSnip(b.dataset.viewSnip); });
+        });
+        $$("[data-copy-snip]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const s = getSnip(b.dataset.copySnip);
+            $("#client-snippet").textContent = s;
+            try { await navigator.clipboard.writeText(s); toast(`Copied ${b.dataset.copySnip} (${tr}) config`); }
+            catch { toast("Displayed snippet below (clipboard unavailable)"); }
+          });
+        });
+      }
+
+      function loadViewData(view) {
+        if (view === "overview") loadOverview();
+        else if (view === "servers") loadServers();
+        else if (view === "tools") loadTools($("#disc-query").value);
+        else if (view === "memory") loadMemory();
+        else if (view === "handoffs") loadHandoffs();
+        else if (view === "observatory") loadObservatory();
+        else if (view === "ecosystem") loadEcosystem();
+      }
+
+      // --- Button & Form Bindings ---
+      $("#btn-refresh").addEventListener("click", () => { loadOverview(); loadViewData(state.view); toast("Refreshed"); });
+      $("#btn-reload-plugins").addEventListener("click", async () => {
+        const r = await api("/api/plugins/reload", { method: "POST", body: {} });
+        toast(r.ok ? "Plugins hot-reloaded" : r.error);
+        loadOverview(); loadViewData(state.view);
+      });
+      $("#btn-eco-reload").addEventListener("click", () => $("#btn-reload-plugins").click());
+      $("#btn-flush-cache").addEventListener("click", async () => {
+        const r = await api("/api/cache/flush", { method: "POST", body: {} });
+        toast(`Flushed ${r.flushed ?? 0} L1 cache entries`);
+        loadOverview();
+      });
+      $("#btn-run-doctor").addEventListener("click", async () => {
+        const r = await api("/api/doctor");
+        $("#pg-output").textContent = JSON.stringify(r, null, 2);
+        toast(r.ok ? `Doctor OK · ${r.active_plugins} plugins · ${r.indexed_tools} tools` : "Doctor reported plugin errors");
+      });
+
+      $("#btn-disc-run").addEventListener("click", () => loadTools($("#disc-query").value));
+      $("#disc-query").addEventListener("keydown", (e) => { if (e.key === "Enter") loadTools($("#disc-query").value); });
+      $("#disc-mode").addEventListener("change", () => loadTools($("#disc-query").value));
+      $("#btn-reset-loops").addEventListener("click", async () => {
+        const r = await api("/api/tools/reset-loop", { method: "POST", body: {} });
+        toast(`Reset ${r.cleared ?? 0} loop-guard counters`);
+        loadOverview();
+      });
+      $("#btn-pg-exec").addEventListener("click", async () => {
+        let parsed = {};
+        try { parsed = JSON.parse($("#pg-args").value || "{}"); }
+        catch (err) { $("#pg-output").textContent = `Invalid JSON arguments: ${err.message}`; return; }
+        const r = await api("/api/tools/call", {
+          method: "POST",
+          body: {
+            channel: $("#pg-channel").value,
+            server: $("#pg-server").value.trim(),
+            tool: $("#pg-tool").value.trim(),
+            arguments: parsed,
+          },
+        });
+        $("#pg-output").textContent = JSON.stringify(r, null, 2);
+        loadOverview();
+      });
+
+      $("#btn-mem-search").addEventListener("click", loadMemory);
+      $("#mem-search").addEventListener("keydown", (e) => { if (e.key === "Enter") loadMemory(); });
+      $("#mem-status").addEventListener("change", loadMemory);
+      $("#btn-sync-warm").addEventListener("click", async () => {
+        await api("/api/warm/sync", { method: "POST", body: {} });
+        loadMemory(); toast("ACTIVE_STATE.md synced");
+      });
+
+      $("#graph-filter").addEventListener("change", layoutAndDrawGraph);
+      $("#btn-graph-reload").addEventListener("click", () => { state.graphPan = { x: 0, y: 0 }; loadObservatory(); });
+      $("#client-transport").addEventListener("change", renderClientsTable);
+
+      // Modals
+      $("#btn-open-add-server").addEventListener("click", () => $("#dlg-server").showModal());
+      $("#form-server").addEventListener("submit", async () => {
+        const tr = $("#srv-transport").value;
+        const cmdOrUrl = $("#srv-command").value.trim();
+        const body = {
+          name: $("#srv-name").value.trim(),
+          transport: tr,
+          description: $("#srv-desc").value.trim(),
+        };
+        if (tr === "http") body.url = cmdOrUrl;
+        else {
+          body.command = cmdOrUrl;
+          body.args = $("#srv-args").value.trim() ? $("#srv-args").value.trim().split(/\s+/) : [];
+        }
+        const r = await api("/api/servers/add", { method: "POST", body });
+        toast(r.ok ? `Registered ${r.server}` : `Error: ${r.error}`);
+        loadServers(); loadOverview();
+      });
+
+      $("#btn-open-remember").addEventListener("click", () => {
+        $("#dlg-remember-title").textContent = "Remember Shared Fact";
+        $("#rem-supersedes").value = "";
+        $("#rem-content").value = "";
+        $("#dlg-remember").showModal();
+      });
+      $("#form-remember").addEventListener("submit", async () => {
+        const body = {
+          project: $("#rem-project").value.trim() || "global",
+          agent: $("#rem-agent").value.trim() || "dashboard",
+          type: $("#rem-type").value,
+          provenance: $("#rem-prov").value,
+          importance: Number($("#rem-imp").value || 3),
+          tags: $("#rem-tags").value.trim(),
+          content: $("#rem-content").value.trim(),
+          supersedes_id: $("#rem-supersedes").value || null,
+        };
+        const r = await api("/api/memories", { method: "POST", body });
+        toast(r.ok ? (r.dedup ? `Deduplicated (${r.id})` : `Saved ${r.id}`) : `Error: ${r.error}`);
+        loadMemory(); loadOverview();
+      });
+
+      $("#btn-open-handoff").addEventListener("click", () => $("#dlg-handoff").showModal());
+      $("#form-handoff").addEventListener("submit", async () => {
+        const hdls = $("#ho-handles").value.split(",").map((s) => s.trim()).filter(Boolean);
+        const r = await api("/api/handoffs", {
+          method: "POST",
+          body: {
+            project: $("#ho-project").value.trim() || "global",
+            from_agent: $("#ho-from").value.trim() || "dashboard",
+            to_agent: $("#ho-to").value.trim() || "any",
+            summary: $("#ho-summary").value.trim(),
+            next_actions: $("#ho-next").value.trim(),
+            handles: hdls,
+          },
+        });
+        toast(r.ok ? `Handoff published (${r.id})` : `Error: ${r.error}`);
+        loadHandoffs(); loadOverview();
+      });
+
+      $("#btn-open-lease").addEventListener("click", () => $("#dlg-lease").showModal());
+      $("#form-lease").addEventListener("submit", async () => {
+        const r = await api("/api/leases", {
+          method: "POST",
+          body: {
+            action: "acquire",
+            project: $("#ls-project").value.trim() || "global",
+            scope: $("#ls-scope").value.trim() || "*",
+            agent: $("#ls-agent").value.trim() || "dashboard",
+            ttl_minutes: Number($("#ls-ttl").value || 15),
+            note: $("#ls-note").value.trim(),
+          },
+        });
+        toast(r.ok ? `Lease acquired: ${r.lease_key}` : `Conflict: held by ${(r.holder && r.holder.agent) || "another agent"}`);
+        loadHandoffs(); loadOverview();
+      });
+
+      // Confirm dialog returnValue reset (Modern Web Guidance)
+      const dlgConfirm = $("#dlg-confirm");
+      dlgConfirm.addEventListener("close", () => {
+        const val = dlgConfirm.returnValue;
+        dlgConfirm.returnValue = "";
+        const cb = state.confirmCallback;
+        state.confirmCallback = null;
+        if (val === "confirm" && cb) cb();
+      });
+
+      // --- Real-Time SSE Stream ---
+      function connectSSE() {
+        const es = new EventSource(`/api/events?token=${encodeURIComponent(TOKEN)}`);
+        es.addEventListener("hello", () => {
+          $("#sse-dot").className = "live-dot";
+          $("#sse-label").textContent = "Live · Authenticated";
+        });
+        ["memory_added", "memory_retracted", "handoff_created", "handoff_resolved", "lease_updated", "schema_drift", "audit", "server_added", "server_deleted", "plugins_reloaded"].forEach((ev) => {
+          es.addEventListener(ev, () => {
+            loadOverview();
+            if (state.view !== "overview") loadViewData(state.view);
+          });
+        });
+        es.onerror = () => {
+          $("#sse-dot").className = "live-dot warn";
+          $("#sse-label").textContent = "Reconnecting…";
+        };
+      }
+
+      loadOverview();
+      connectSSE();
+      window.addEventListener("resize", () => { if (state.view === "observatory") layoutAndDrawGraph(); });
+    })();
+  </script>
+</body>
+</html>

@@ -10,6 +10,9 @@
   },
   "gateway": {
     "max_output_chars": 6000,
+    "cache_ttl_sec": 120,
+    "call_timeout_sec": 30,
+    "default_inherit_env": false,
     "pinned_servers": [],
     "fail_closed_unknown_tools": true,
     "quarantine_on_schema_drift": true
@@ -17,6 +20,8 @@
   "memory": {
     "fts5_enabled": true,
     "semantic_enabled": false,
+    "qdrant_url": "http://127.0.0.1:16333",
+    "qdrant_collection": "unified_memory",
     "onnx_idle_unload_sec": 60,
     "default_lease_ttl_min": 15,
     "warm_state_filename": "ACTIVE_STATE.md"

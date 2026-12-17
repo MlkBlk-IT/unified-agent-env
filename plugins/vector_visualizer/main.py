@@ -1,7 +1,8 @@
-"""Bounded memory health inspector (distilled from Mcp-QadGraph without O(n^2) pure-Python caps)."""
+"""Bounded memory & topology health inspector (distilled from Mcp-QadGraph without O(n^2) loops)."""
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from unified_agent_env.plugins.sdk import PluginManifest, UAEPlugin
@@ -16,18 +17,29 @@ class VectorVisualizerPlugin(UAEPlugin):
         self._kernel = kernel
 
     def _inspect(self, _args: dict[str, Any]) -> dict[str, Any]:
-        active = self._kernel.store.recall(limit=100, include_superseded=False)["memories"]
-        all_rows = self._kernel.store.recall(limit=200, include_superseded=True)["memories"]
+        counts = self._kernel.store.counts()
+        active_rows = self._kernel.store.list_memories(status="active", limit=200)
+        by_prov = Counter(r["provenance"] for r in active_rows)
+        by_type = Counter(r["type"] for r in active_rows)
+        by_proj = Counter(r["project"] for r in active_rows)
         return {
-            "active_memories": len(active),
-            "superseded_memories": max(0, len(all_rows) - len(active)),
-            "indexed_tools": len(self._kernel.store.list_tools()),
+            "active_memories": counts["memories_active"],
+            "superseded_memories": counts["memories_superseded"],
+            "retracted_memories": counts["memories_retracted"],
+            "open_handoffs": counts["handoffs_open"],
+            "active_leases": counts["leases_active"],
+            "handles_total": counts["handles_total"],
+            "indexed_tools": counts["tools_total"],
+            "quarantined_tools": counts["tools_quarantined"],
+            "by_provenance": dict(by_prov),
+            "by_type": dict(by_type),
+            "top_projects": dict(by_proj.most_common(10)),
         }
 
     def register_tools(self) -> dict[str, dict[str, Any]]:
         return {
             "inspect_memory_health": {
-                "description": "Summarize active vs superseded memories and indexed tools for the unified dashboard.",
+                "description": "Summarize active/superseded/retracted memories, provenance mix, and indexed tools.",
                 "mode": "read",
                 "schema": {"type": "object", "properties": {}},
                 "handler": self._inspect,

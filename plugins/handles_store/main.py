@@ -1,4 +1,4 @@
-"""Content-addressed artifact handle plugin (KYRX primitive: pass handles, not transcripts)."""
+"""Content-addressed artifact handle plugin (KYRX primitive: pass short SHA-256 handles, not raw transcripts)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,15 @@ class HandlesStorePlugin(UAEPlugin):
             "put_handle": {
                 "description": "Store large text/diff/log under a short SHA-256 handle for cross-agent handoffs.",
                 "mode": "exec",
-                "schema": {"type": "object", "properties": {"content": {"type": "string"}, "summary": {"type": "string"}}},
+                "schema": {
+                    "type": "object",
+                    "required": ["content"],
+                    "properties": {
+                        "content": {"type": "string"},
+                        "kind": {"type": "string", "default": "artifact"},
+                        "summary": {"type": "string"},
+                    },
+                },
                 "handler": lambda args: self._kernel.store.put_handle(
                     content=str(args.get("content", "")),
                     kind=str(args.get("kind", "artifact")),
@@ -30,8 +38,14 @@ class HandlesStorePlugin(UAEPlugin):
             "get_handle": {
                 "description": "Retrieve stored content by its short content-addressed handle ID.",
                 "mode": "read",
-                "schema": {"type": "object", "properties": {"handle_id": {"type": "string"}}},
+                "schema": {"type": "object", "required": ["handle_id"], "properties": {"handle_id": {"type": "string"}}},
                 "handler": lambda args: self._kernel.store.get_handle(str(args.get("handle_id", ""))),
+            },
+            "list_handles": {
+                "description": "List recent content-addressed artifact handles stored in brain.db.",
+                "mode": "read",
+                "schema": {"type": "object", "properties": {"limit": {"type": "integer", "default": 20}}},
+                "handler": lambda args: {"handles": self._kernel.store.list_handles(int(args.get("limit", 20) or 20))},
             },
         }
 

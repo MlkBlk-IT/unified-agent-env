@@ -1,13 +1,66 @@
-"""Structural security guard: fail-closed unknown denial, drift quarantine, read/exec split, loop guard."""
+"""Structural security guard: fail-closed unknown denial, drift quarantine, read/exec split, loop guard & secret scan."""
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
-READ_PREFIXES = ("get_", "list_", "read_", "search_", "find_", "describe_", "show_", "status", "health", "inspect_")
-MUTATING_KEYWORDS = ("write", "delete", "remove", "create", "update", "push", "exec", "run", "kill", "drop", "set_", "post_")
+READ_PREFIXES = (
+    "get_",
+    "list_",
+    "read_",
+    "search_",
+    "find_",
+    "describe_",
+    "show_",
+    "status",
+    "health",
+    "inspect_",
+    "query_",
+    "fetch_",
+    "check_",
+    "recall",
+    "discover",
+)
+MUTATING_KEYWORDS = (
+    "write",
+    "delete",
+    "remove",
+    "create",
+    "update",
+    "push",
+    "exec",
+    "run",
+    "kill",
+    "drop",
+    "set_",
+    "post_",
+    "put_",
+    "patch_",
+    "merge",
+    "deploy",
+    "send",
+    "approve",
+    "flush",
+)
+
+SECRET_REGEXES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("github_pat", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}")),
+    ("openai_or_sk_key", re.compile(r"sk-[A-Za-z0-9_-]{20,}")),
+    ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}")),
+    ("private_key_pem", re.compile(r"-----BEGIN [A-Z ]+ PRIVATE KEY-----")),
+    ("bearer_jwt", re.compile(r"eyJ[A-Za-z0-9_-]{12,}\.eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}")),
+)
+
+
+def scan_text_for_secrets(text: str) -> list[str]:
+    hits: list[str] = []
+    for label, pat in SECRET_REGEXES:
+        if pat.search(text):
+            hits.append(label)
+    return hits
 
 
 def classify_tool_mode(name: str, annotations: dict[str, Any] | None = None) -> str:
@@ -73,3 +126,18 @@ class SecurityGuard:
             self._failure_streaks[sig] = 0
         else:
             self._failure_streaks[sig] += 1
+
+    def reset_circuit(self, tool_key: str | None = None) -> int:
+        if not tool_key:
+            n = len(self._failure_streaks)
+            self._failure_streaks.clear()
+            return n
+        removed = 0
+        for sig in list(self._failure_streaks.keys()):
+            if sig.startswith(f"{tool_key}:") or sig == tool_key:
+                del self._failure_streaks[sig]
+                removed += 1
+        return removed
+
+    def circuit_snapshot(self) -> dict[str, int]:
+        return {k: v for k, v in self._failure_streaks.items() if v > 0}

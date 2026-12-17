@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "unified-agent-env"
-version = "0.1.0-alpha.1"
-description = "One local-first MCP microkernel + plugin system: frozen gateway, shared multi-agent memory, fail-closed security & RAM protection."
+version = "0.2.0"
+description = "One local-first MCP microkernel, authenticated Command Center dashboard & plugin system: frozen 8-tool gateway, shared bi-temporal memory, fail-closed security & RAM protection."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"
@@ -21,3 +21,6 @@ uae = "unified_agent_env.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+unified_agent_env = ["dashboard/*.html"]
